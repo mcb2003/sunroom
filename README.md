@@ -1,7 +1,6 @@
 # Sunroom
 
 Sunroom is an experimental Wayland desktop for Linux on the big screen.
-The compositor currently runs stock TinyWL. There is no home screen yet.
 
 ## Build and run with Nix
 
@@ -12,9 +11,6 @@ Replace `foot` with a Wayland terminal installed on your system.
 nix build
 ./result/bin/sunroom-compositor -s 'foot'
 ```
-
-Without `-s`, TinyWL starts with an empty output. With the nested window
-focused, press Alt+F1 to cycle through windows or Alt+Escape to quit.
 
 ## Development
 
