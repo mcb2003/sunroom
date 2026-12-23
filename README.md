@@ -1,6 +1,33 @@
 # Sunroom
 
 Sunroom is an experimental Wayland desktop for Linux on the big screen.
+The compositor currently runs stock TinyWL. There is no home screen yet.
+
+## Build and run with Nix
+
+Run these commands from the repository root in an existing Wayland session.
+Replace `foot` with a Wayland terminal installed on your system.
+
+```sh
+nix build
+./result/bin/sunroom-compositor -s 'foot'
+```
+
+Without `-s`, TinyWL starts with an empty output. With the nested window
+focused, press Alt+F1 to cycle through windows or Alt+Escape to quit.
+
+## Development
+
+Use `nix develop` to enter the build environment. For a manual build, install
+a C compiler, Meson 1.1 or newer, Ninja, pkg-config and the development files
+for wlroots 0.20, Wayland, wayland-protocols 1.47 or newer, Pixman and
+libxkbcommon.
+
+```sh
+meson setup build
+meson compile -C build
+./build/compositor/sunroom-compositor -s 'foot'
+```
 
 ## License
 
