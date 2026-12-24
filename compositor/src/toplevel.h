@@ -28,6 +28,8 @@ struct sr_toplevel {
 };
 
 void sr_toplevel_create(struct sr_server *server, struct wlr_xdg_toplevel *xdg_toplevel);
+struct sr_toplevel *sr_toplevel_from_tree(struct wlr_scene_tree *tree);
+void sr_toplevel_clip(struct sr_toplevel *toplevel);
 void sr_toplevel_configure(struct sr_toplevel *toplevel);
 void sr_toplevel_focus(struct sr_toplevel *toplevel);
 struct sr_toplevel *sr_toplevel_parent(struct sr_toplevel *toplevel);

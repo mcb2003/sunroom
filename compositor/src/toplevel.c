@@ -91,9 +91,10 @@ struct sr_toplevel *sr_toplevel_at(struct sr_server *server, double lx, double l
 	}
 
 	*surface = scene_surface->surface;
-	/* Find the node corresponding to the sr_toplevel at the root of this
-	 * surface tree, it is the only one for which we set the data field. */
-	struct wlr_scene_tree *tree = node->parent;
+	return sr_toplevel_from_tree(node->parent);
+}
+
+struct sr_toplevel *sr_toplevel_from_tree(struct wlr_scene_tree *tree) {
 	while (tree != NULL && tree->node.data == NULL) {
 		tree = tree->node.parent;
 	}
@@ -114,6 +115,28 @@ static void xdg_toplevel_unmap(struct wl_listener *listener, void *data) {
 	sr_workspace_unmap(toplevel);
 }
 
+static void clip_surface(struct wlr_xdg_surface *surface, const struct wlr_box *bounds) {
+	struct wlr_scene_tree *tree = surface->data;
+	int x, y;
+	wlr_scene_node_coords(&tree->node, &x, &y);
+	struct wlr_box clip = *bounds;
+	clip.x += surface->geometry.x - x;
+	clip.y += surface->geometry.y - y;
+	wlr_scene_subsurface_tree_set_clip(&tree->node, &clip);
+
+	/* Each nested popup has its own surface-local origin. */
+	struct wlr_xdg_popup *popup;
+	wl_list_for_each(popup, &surface->popups, link) {
+		clip_surface(popup->base, bounds);
+	}
+}
+
+void sr_toplevel_clip(struct sr_toplevel *toplevel) {
+	if (toplevel->workspace && toplevel->workspace->output) {
+		clip_surface(toplevel->xdg_toplevel->base, &toplevel->workspace->output->box);
+	}
+}
+
 static void position_toplevel(struct sr_toplevel *toplevel) {
 	struct sr_output *output = toplevel->workspace->output;
 	if (!output) {
@@ -124,6 +147,7 @@ static void position_toplevel(struct sr_toplevel *toplevel) {
 	wlr_scene_node_set_position(&toplevel->scene_tree->node,
 		(output->box.width - geometry->width) / 2,
 		(output->box.height - geometry->height) / 2);
+	sr_toplevel_clip(toplevel);
 }
 
 void sr_toplevel_configure(struct sr_toplevel *toplevel) {
@@ -195,6 +219,7 @@ static void xdg_toplevel_destroy(struct wl_listener *listener, void *data) {
 	if (toplevel->workspace) {
 		sr_workspace_destroy(toplevel->workspace);
 	}
+	toplevel->scene_tree->node.data = NULL;
 	free(toplevel);
 }
 

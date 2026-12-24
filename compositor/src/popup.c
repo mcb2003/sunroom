@@ -3,31 +3,57 @@
 
 #include "popup.h"
 
-#include <assert.h>
 #include <stdlib.h>
 #include <wayland-server-core.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_xdg_shell.h>
+#include <wlr/util/box.h>
+
+#include "output.h"
+#include "toplevel.h"
+#include "workspace.h"
 
 struct sr_popup {
 	struct wlr_xdg_popup *xdg_popup;
 	struct wl_listener commit;
+	struct wl_listener reposition;
 	struct wl_listener destroy;
 };
 
-static void xdg_popup_commit(struct wl_listener *listener, void *data) {
-	/* Called when a new surface state is committed. */
-	struct sr_popup *popup = wl_container_of(listener, popup, commit);
-
-	if (popup->xdg_popup->base->initial_commit) {
-		/* When an xdg_surface performs an initial commit, the compositor must
-		 * reply with a configure so the client can map the surface.
-		 * Sunroom sends an empty configure. A more sophisticated compositor
-		 * might change an xdg_popup's geometry to ensure it's not positioned
-		 * off-screen, for example. */
-		wlr_xdg_surface_schedule_configure(popup->xdg_popup->base);
+static void constrain_popup(struct wlr_xdg_popup *popup) {
+	struct sr_toplevel *root = sr_toplevel_from_tree(popup->base->data);
+	if (!root || !root->workspace || !root->workspace->output) {
+		wlr_xdg_surface_schedule_configure(popup->base);
+		return;
 	}
+
+	/* wlroots expects the output box in root surface coordinates. The scene
+	 * node is relative to the workspace and starts at the window geometry. */
+	const struct wlr_box *geometry = &root->xdg_toplevel->base->geometry;
+	struct wlr_box box = root->workspace->output->box;
+	box.x = geometry->x - root->scene_tree->node.x;
+	box.y = geometry->y - root->scene_tree->node.y;
+	wlr_xdg_popup_unconstrain_from_box(popup, &box);
+}
+
+static void xdg_popup_commit(struct wl_listener *listener, void *data) {
+	struct sr_popup *popup = wl_container_of(listener, popup, commit);
+	struct wlr_xdg_surface *base = popup->xdg_popup->base;
+	if (base->initial_commit) {
+		constrain_popup(popup->xdg_popup);
+	} else if (base->surface->mapped) {
+		/* Positioners can disallow adjustments or request oversized popups. */
+		struct sr_toplevel *root = sr_toplevel_from_tree(base->data);
+		if (root) {
+			sr_toplevel_clip(root);
+		}
+	}
+}
+
+static void xdg_popup_reposition(struct wl_listener *listener, void *data) {
+	struct sr_popup *popup = wl_container_of(listener, popup, reposition);
+	constrain_popup(popup->xdg_popup);
 }
 
 static void xdg_popup_destroy(struct wl_listener *listener, void *data) {
@@ -35,12 +61,21 @@ static void xdg_popup_destroy(struct wl_listener *listener, void *data) {
 	struct sr_popup *popup = wl_container_of(listener, popup, destroy);
 
 	wl_list_remove(&popup->commit.link);
+	wl_list_remove(&popup->reposition.link);
 	wl_list_remove(&popup->destroy.link);
 
 	free(popup);
 }
 
 void sr_popup_create(struct wlr_xdg_popup *xdg_popup) {
+	if (!xdg_popup->parent) {
+		return;
+	}
+	struct wlr_xdg_surface *parent = wlr_xdg_surface_try_from_wlr_surface(xdg_popup->parent);
+	if (!parent || !parent->data) {
+		return;
+	}
+
 	struct sr_popup *popup = calloc(1, sizeof(*popup));
 	popup->xdg_popup = xdg_popup;
 
@@ -49,13 +84,14 @@ void sr_popup_create(struct wlr_xdg_popup *xdg_popup) {
 	 * provide the proper parent scene node of the xdg popup. To enable this,
 	 * we always set the user data field of xdg_surfaces to the corresponding
 	 * scene node. */
-	struct wlr_xdg_surface *parent = wlr_xdg_surface_try_from_wlr_surface(xdg_popup->parent);
-	assert(parent != NULL);
 	struct wlr_scene_tree *parent_tree = parent->data;
 	xdg_popup->base->data = wlr_scene_xdg_surface_create(parent_tree, xdg_popup->base);
 
 	popup->commit.notify = xdg_popup_commit;
 	wl_signal_add(&xdg_popup->base->surface->events.commit, &popup->commit);
+
+	popup->reposition.notify = xdg_popup_reposition;
+	wl_signal_add(&xdg_popup->events.reposition, &popup->reposition);
 
 	popup->destroy.notify = xdg_popup_destroy;
 	wl_signal_add(&xdg_popup->events.destroy, &popup->destroy);
