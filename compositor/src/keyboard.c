@@ -14,7 +14,7 @@
 #include <xkbcommon/xkbcommon.h>
 
 #include "server.h"
-#include "toplevel.h"
+#include "workspace.h"
 
 struct sr_keyboard {
 	struct wl_list link;
@@ -57,7 +57,7 @@ static bool handle_keybinding(struct sr_server *server, xkb_keysym_t sym) {
 		wl_display_terminate(server->wl_display);
 		break;
 	case XKB_KEY_F1:
-		sr_toplevel_focus_next(server);
+		sr_workspace_next(server->focused_output);
 		break;
 	default:
 		return false;

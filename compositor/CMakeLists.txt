@@ -15,6 +15,7 @@ add_executable(sunroom-compositor
     src/seat.c src/seat.h
     src/server.c src/server.h
     src/toplevel.c src/toplevel.h
+    src/workspace.c src/workspace.h
 )
 set_target_properties(sunroom-compositor PROPERTIES
     C_STANDARD 11

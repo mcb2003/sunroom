@@ -19,10 +19,11 @@ struct sr_server {
 	struct wlr_xdg_shell *xdg_shell;
 	struct wl_listener new_xdg_toplevel;
 	struct wl_listener new_xdg_popup;
-	struct wl_list toplevels;
+	struct wl_list workspaces;
 
 	struct wlr_output_layout *output_layout;
 	struct wl_list outputs;
+	struct sr_output *focused_output;
 	struct wl_listener new_output;
 
 	struct wlr_seat *seat;

@@ -12,14 +12,18 @@
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_xdg_shell.h>
 
+#include "output.h"
 #include "server.h"
+#include "workspace.h"
 
 void sr_toplevel_focus(struct sr_toplevel *toplevel) {
 	/* Note: this function only deals with keyboard focus. */
-	if (toplevel == NULL) {
+	if (!toplevel || !toplevel->workspace || !toplevel->workspace->output ||
+			toplevel->workspace->output->active != toplevel->workspace) {
 		return;
 	}
 	struct sr_server *server = toplevel->server;
+	server->focused_output = toplevel->workspace->output;
 	struct wlr_seat *seat = server->seat;
 	struct wlr_surface *prev_surface = seat->keyboard_state.focused_surface;
 	struct wlr_surface *surface = toplevel->xdg_toplevel->base->surface;
@@ -27,7 +31,7 @@ void sr_toplevel_focus(struct sr_toplevel *toplevel) {
 		/* Don't re-focus an already focused surface. */
 		return;
 	}
-	if (prev_surface) {
+	if (prev_surface && prev_surface->mapped) {
 		/*
 		 * Deactivate the previously focused surface. This lets the client know
 		 * it no longer has focus and the client will repaint accordingly, e.g.
@@ -43,7 +47,7 @@ void sr_toplevel_focus(struct sr_toplevel *toplevel) {
 	/* Move the toplevel to the front */
 	wlr_scene_node_raise_to_top(&toplevel->scene_tree->node);
 	wl_list_remove(&toplevel->link);
-	wl_list_insert(&server->toplevels, &toplevel->link);
+	wl_list_insert(&toplevel->workspace->toplevels, &toplevel->link);
 	/* Activate the new surface */
 	wlr_xdg_toplevel_set_activated(toplevel->xdg_toplevel, true);
 	/*
@@ -57,12 +61,13 @@ void sr_toplevel_focus(struct sr_toplevel *toplevel) {
 	}
 }
 
-void sr_toplevel_focus_next(struct sr_server *server) {
-	if (wl_list_length(&server->toplevels) < 2) {
-		return;
+struct sr_toplevel *sr_toplevel_parent(struct sr_toplevel *toplevel) {
+	struct wlr_xdg_toplevel *parent = toplevel->xdg_toplevel->parent;
+	if (!parent || !parent->base->surface->mapped) {
+		return NULL;
 	}
-	struct sr_toplevel *next = wl_container_of(server->toplevels.prev, next, link);
-	sr_toplevel_focus(next);
+	struct wlr_scene_tree *tree = parent->base->data;
+	return tree->node.data;
 }
 
 struct sr_toplevel *sr_toplevel_at(struct sr_server *server, double lx, double ly,
@@ -89,23 +94,21 @@ struct sr_toplevel *sr_toplevel_at(struct sr_server *server, double lx, double l
 	while (tree != NULL && tree->node.data == NULL) {
 		tree = tree->node.parent;
 	}
-	return tree->node.data;
+	return tree ? tree->node.data : NULL;
 }
 
 static void xdg_toplevel_map(struct wl_listener *listener, void *data) {
 	/* Called when the surface is mapped, or ready to display on-screen. */
 	struct sr_toplevel *toplevel = wl_container_of(listener, toplevel, map);
 
-	wl_list_insert(&toplevel->server->toplevels, &toplevel->link);
-
-	sr_toplevel_focus(toplevel);
+	sr_workspace_map(toplevel);
 }
 
 static void xdg_toplevel_unmap(struct wl_listener *listener, void *data) {
 	/* Called when the surface is unmapped, and should no longer be shown. */
 	struct sr_toplevel *toplevel = wl_container_of(listener, toplevel, unmap);
 
-	wl_list_remove(&toplevel->link);
+	sr_workspace_unmap(toplevel);
 }
 
 static void xdg_toplevel_commit(struct wl_listener *listener, void *data) {
@@ -113,6 +116,9 @@ static void xdg_toplevel_commit(struct wl_listener *listener, void *data) {
 	struct sr_toplevel *toplevel = wl_container_of(listener, toplevel, commit);
 
 	if (toplevel->xdg_toplevel->base->initial_commit) {
+		if (!sr_toplevel_parent(toplevel)) {
+			toplevel->workspace = sr_workspace_create(toplevel->server);
+		}
 		/* When an xdg_surface performs an initial commit, the compositor must
 		 * reply with a configure so the client can map the surface. Sunroom
 		 * configures the xdg_toplevel with 0,0 size to let the client pick the
@@ -132,6 +138,10 @@ static void xdg_toplevel_destroy(struct wl_listener *listener, void *data) {
 	wl_list_remove(&toplevel->request_maximize.link);
 	wl_list_remove(&toplevel->request_fullscreen.link);
 
+	/* An initially configured window may never have mapped. */
+	if (toplevel->workspace) {
+		sr_workspace_destroy(toplevel->workspace);
+	}
 	free(toplevel);
 }
 
@@ -167,6 +177,7 @@ void sr_toplevel_create(struct sr_server *server, struct wlr_xdg_toplevel *xdg_t
 	toplevel->xdg_toplevel = xdg_toplevel;
 	toplevel->scene_tree =
 		wlr_scene_xdg_surface_create(&toplevel->server->scene->tree, xdg_toplevel->base);
+	wlr_scene_node_set_enabled(&toplevel->scene_tree->node, false);
 	toplevel->scene_tree->node.data = toplevel;
 	xdg_toplevel->base->data = toplevel->scene_tree;
 

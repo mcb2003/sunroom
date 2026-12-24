@@ -13,6 +13,7 @@ struct wlr_xdg_toplevel;
 struct sr_toplevel {
 	struct wl_list link;
 	struct sr_server *server;
+	struct sr_workspace *workspace;
 	struct wlr_xdg_toplevel *xdg_toplevel;
 	struct wlr_scene_tree *scene_tree;
 	struct wl_listener map;
@@ -25,7 +26,7 @@ struct sr_toplevel {
 
 void sr_toplevel_create(struct sr_server *server, struct wlr_xdg_toplevel *xdg_toplevel);
 void sr_toplevel_focus(struct sr_toplevel *toplevel);
-void sr_toplevel_focus_next(struct sr_server *server);
+struct sr_toplevel *sr_toplevel_parent(struct sr_toplevel *toplevel);
 struct sr_toplevel *sr_toplevel_at(struct sr_server *server, double lx, double ly,
 		struct wlr_surface **surface, double *sx, double *sy);
 

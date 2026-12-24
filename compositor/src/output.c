@@ -12,15 +12,7 @@
 #include <wlr/types/wlr_scene.h>
 
 #include "server.h"
-
-struct sr_output {
-	struct wl_list link;
-	struct sr_server *server;
-	struct wlr_output *wlr_output;
-	struct wl_listener frame;
-	struct wl_listener request_state;
-	struct wl_listener destroy;
-};
+#include "workspace.h"
 
 static void output_frame(struct wl_listener *listener, void *data) {
 	/* This function is called every time an output is ready to display a frame,
@@ -55,6 +47,17 @@ static void output_destroy(struct wl_listener *listener, void *data) {
 	wl_list_remove(&output->request_state.link);
 	wl_list_remove(&output->destroy.link);
 	wl_list_remove(&output->link);
+	struct sr_server *server = output->server;
+	struct sr_workspace *workspace;
+	wl_list_for_each(workspace, &server->workspaces, link) {
+		if (workspace->output == output) {
+			workspace->output = NULL;
+			wlr_scene_node_set_enabled(&workspace->tree->node, false);
+		}
+	}
+	if (server->focused_output == output) {
+		server->focused_output = NULL;
+	}
 	free(output);
 }
 
@@ -99,7 +102,10 @@ void sr_output_create(struct sr_server *server, struct wlr_output *wlr_output) {
 	output->destroy.notify = output_destroy;
 	wl_signal_add(&wlr_output->events.destroy, &output->destroy);
 
-	wl_list_insert(&server->outputs, &output->link);
+	wl_list_insert(server->outputs.prev, &output->link);
+	if (!server->focused_output) {
+		server->focused_output = output;
+	}
 
 	/* Adds this to the output layout. The add_auto function arranges outputs
 	 * from left-to-right in the order they appear. A more sophisticated
