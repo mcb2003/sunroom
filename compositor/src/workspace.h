@@ -19,6 +19,7 @@ struct sr_workspace {
 
 struct sr_workspace *sr_workspace_create(struct sr_server *server);
 void sr_workspace_destroy(struct sr_workspace *workspace);
+void sr_workspace_arrange(struct sr_workspace *workspace);
 void sr_workspace_map(struct sr_toplevel *toplevel);
 void sr_workspace_unmap(struct sr_toplevel *toplevel);
 void sr_workspace_next(struct sr_output *output);

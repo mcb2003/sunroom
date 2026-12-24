@@ -11,6 +11,7 @@
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_xdg_shell.h>
+#include <wlr/util/box.h>
 
 #include "output.h"
 #include "server.h"
@@ -45,7 +46,9 @@ void sr_toplevel_focus(struct sr_toplevel *toplevel) {
 	}
 	struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(seat);
 	/* Move the toplevel to the front */
-	wlr_scene_node_raise_to_top(&toplevel->scene_tree->node);
+	if (toplevel->transient) {
+		wlr_scene_node_raise_to_top(&toplevel->scene_tree->node);
+	}
 	wl_list_remove(&toplevel->link);
 	wl_list_insert(&toplevel->workspace->toplevels, &toplevel->link);
 	/* Activate the new surface */
@@ -111,19 +114,68 @@ static void xdg_toplevel_unmap(struct wl_listener *listener, void *data) {
 	sr_workspace_unmap(toplevel);
 }
 
-static void xdg_toplevel_commit(struct wl_listener *listener, void *data) {
-	/* Called when a new surface state is committed. */
-	struct sr_toplevel *toplevel = wl_container_of(listener, toplevel, commit);
+static void position_toplevel(struct sr_toplevel *toplevel) {
+	struct sr_output *output = toplevel->workspace->output;
+	if (!output) {
+		return;
+	}
+	/* The scene tree's origin is the XDG window geometry, excluding shadows. */
+	const struct wlr_box *geometry = &toplevel->xdg_toplevel->base->geometry;
+	wlr_scene_node_set_position(&toplevel->scene_tree->node,
+		(output->box.width - geometry->width) / 2,
+		(output->box.height - geometry->height) / 2);
+}
 
-	if (toplevel->xdg_toplevel->base->initial_commit) {
+void sr_toplevel_configure(struct sr_toplevel *toplevel) {
+	struct wlr_xdg_toplevel *xdg = toplevel->xdg_toplevel;
+	if (!xdg->base->initialized) {
+		return;
+	}
+
+	struct sr_output *output;
+	bool transient;
+	if (xdg->base->surface->mapped) {
+		output = toplevel->workspace->output;
+		transient = toplevel->transient;
+		position_toplevel(toplevel);
+	} else {
+		/* A pending window must not hold a reference to a disappearing output. */
+		struct sr_toplevel *parent = sr_toplevel_parent(toplevel);
+		output = parent ? parent->workspace->output : toplevel->server->focused_output;
+		transient = parent != NULL;
+	}
+
+	bool fullscreen = output && xdg->requested.fullscreen;
+	bool maximized = output && !transient && !fullscreen;
+	bool fill = maximized || fullscreen;
+	wlr_xdg_toplevel_set_maximized(xdg, maximized);
+	wlr_xdg_toplevel_set_fullscreen(xdg, fullscreen);
+	wlr_xdg_toplevel_set_size(xdg, fill ? output->box.width : 0,
+		fill ? output->box.height : 0);
+}
+
+static void xdg_toplevel_commit(struct wl_listener *listener, void *data) {
+	struct sr_toplevel *toplevel = wl_container_of(listener, toplevel, commit);
+	struct wlr_xdg_surface *surface = toplevel->xdg_toplevel->base;
+	if (surface->initial_commit) {
 		if (!sr_toplevel_parent(toplevel)) {
 			toplevel->workspace = sr_workspace_create(toplevel->server);
 		}
-		/* When an xdg_surface performs an initial commit, the compositor must
-		 * reply with a configure so the client can map the surface. Sunroom
-		 * configures the xdg_toplevel with 0,0 size to let the client pick the
-		 * dimensions itself. */
-		wlr_xdg_toplevel_set_size(toplevel->xdg_toplevel, 0, 0);
+		sr_toplevel_configure(toplevel);
+	} else if (surface->surface->mapped) {
+		position_toplevel(toplevel);
+	}
+}
+
+static void xdg_toplevel_set_parent(struct wl_listener *listener, void *data) {
+	struct sr_toplevel *toplevel = wl_container_of(listener, toplevel, set_parent);
+	struct sr_toplevel *parent = sr_toplevel_parent(toplevel);
+	/* A late parent (e.g. a portal dialog) can join its requesting workspace.
+	 * Losing a parent on unmap must leave surviving dialogs where they are. */
+	if (parent && toplevel->xdg_toplevel->base->surface->mapped &&
+			toplevel->workspace != parent->workspace) {
+		sr_workspace_unmap(toplevel);
+		sr_workspace_map(toplevel);
 	}
 }
 
@@ -135,6 +187,7 @@ static void xdg_toplevel_destroy(struct wl_listener *listener, void *data) {
 	wl_list_remove(&toplevel->unmap.link);
 	wl_list_remove(&toplevel->commit.link);
 	wl_list_remove(&toplevel->destroy.link);
+	wl_list_remove(&toplevel->set_parent.link);
 	wl_list_remove(&toplevel->request_maximize.link);
 	wl_list_remove(&toplevel->request_fullscreen.link);
 
@@ -145,30 +198,15 @@ static void xdg_toplevel_destroy(struct wl_listener *listener, void *data) {
 	free(toplevel);
 }
 
-static void xdg_toplevel_request_maximize(
-		struct wl_listener *listener, void *data) {
-	/* This event is raised when a client would like to maximize itself,
-	 * typically because the user clicked on the maximize button on client-side
-	 * decorations. Sunroom doesn't support maximization, but to conform to
-	 * xdg-shell protocol we still must send a configure.
-	 * wlr_xdg_surface_schedule_configure() is used to send an empty reply.
-	 * However, if the request was sent before an initial commit, we don't do
-	 * anything and let the client finish the initial surface setup. */
-	struct sr_toplevel *toplevel =
-		wl_container_of(listener, toplevel, request_maximize);
-	if (toplevel->xdg_toplevel->base->initialized) {
-		wlr_xdg_surface_schedule_configure(toplevel->xdg_toplevel->base);
-	}
+/* XDG requires a configure even when policy leaves the state unchanged. */
+static void xdg_toplevel_request_maximize(struct wl_listener *listener, void *data) {
+	struct sr_toplevel *toplevel = wl_container_of(listener, toplevel, request_maximize);
+	sr_toplevel_configure(toplevel);
 }
 
-static void xdg_toplevel_request_fullscreen(
-		struct wl_listener *listener, void *data) {
-	/* Just as with request_maximize, we must send a configure here. */
-	struct sr_toplevel *toplevel =
-		wl_container_of(listener, toplevel, request_fullscreen);
-	if (toplevel->xdg_toplevel->base->initialized) {
-		wlr_xdg_surface_schedule_configure(toplevel->xdg_toplevel->base);
-	}
+static void xdg_toplevel_request_fullscreen(struct wl_listener *listener, void *data) {
+	struct sr_toplevel *toplevel = wl_container_of(listener, toplevel, request_fullscreen);
+	sr_toplevel_configure(toplevel);
 }
 
 void sr_toplevel_create(struct sr_server *server, struct wlr_xdg_toplevel *xdg_toplevel) {
@@ -192,6 +230,8 @@ void sr_toplevel_create(struct sr_server *server, struct wlr_xdg_toplevel *xdg_t
 	toplevel->destroy.notify = xdg_toplevel_destroy;
 	wl_signal_add(&xdg_toplevel->events.destroy, &toplevel->destroy);
 
+	toplevel->set_parent.notify = xdg_toplevel_set_parent;
+	wl_signal_add(&xdg_toplevel->events.set_parent, &toplevel->set_parent);
 	toplevel->request_maximize.notify = xdg_toplevel_request_maximize;
 	wl_signal_add(&xdg_toplevel->events.request_maximize, &toplevel->request_maximize);
 	toplevel->request_fullscreen.notify = xdg_toplevel_request_fullscreen;

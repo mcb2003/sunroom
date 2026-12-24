@@ -10,6 +10,7 @@
 #include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_output_layout.h>
 #include <wlr/types/wlr_scene.h>
+#include <wlr/util/box.h>
 
 #include "server.h"
 #include "workspace.h"
@@ -40,9 +41,26 @@ static void output_request_state(struct wl_listener *listener, void *data) {
 	wlr_output_commit_state(output->wlr_output, event->state);
 }
 
+static void output_layout_change(struct wl_listener *listener, void *data) {
+	struct sr_output *output = wl_container_of(listener, output, layout_change);
+	struct wlr_box box;
+	wlr_output_layout_get_box(output->server->output_layout, output->wlr_output, &box);
+	if (wlr_box_equal(&box, &output->box)) {
+		return;
+	}
+	output->box = box;
+	struct sr_workspace *workspace;
+	wl_list_for_each(workspace, &output->server->workspaces, link) {
+		if (workspace->output == output) {
+			sr_workspace_arrange(workspace);
+		}
+	}
+}
+
 static void output_destroy(struct wl_listener *listener, void *data) {
 	struct sr_output *output = wl_container_of(listener, output, destroy);
 
+	wl_list_remove(&output->layout_change.link);
 	wl_list_remove(&output->frame.link);
 	wl_list_remove(&output->request_state.link);
 	wl_list_remove(&output->destroy.link);
@@ -116,6 +134,8 @@ void sr_output_create(struct sr_server *server, struct wlr_output *wlr_output) {
 	 * display, which Wayland clients can see to find out information about the
 	 * output (such as DPI, scale factor, manufacturer, etc).
 	 */
+	output->layout_change.notify = output_layout_change;
+	wl_signal_add(&server->output_layout->events.change, &output->layout_change);
 	struct wlr_output_layout_output *l_output = wlr_output_layout_add_auto(server->output_layout,
 		wlr_output);
 	struct wlr_scene_output *scene_output = wlr_scene_output_create(server->scene, wlr_output);

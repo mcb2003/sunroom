@@ -4,6 +4,7 @@
 #ifndef SUNROOM_COMPOSITOR_TOPLEVEL_H
 #define SUNROOM_COMPOSITOR_TOPLEVEL_H
 
+#include <stdbool.h>
 #include <wayland-server-core.h>
 
 struct sr_server;
@@ -14,17 +15,20 @@ struct sr_toplevel {
 	struct wl_list link;
 	struct sr_server *server;
 	struct sr_workspace *workspace;
+	bool transient;
 	struct wlr_xdg_toplevel *xdg_toplevel;
 	struct wlr_scene_tree *scene_tree;
 	struct wl_listener map;
 	struct wl_listener unmap;
 	struct wl_listener commit;
 	struct wl_listener destroy;
+	struct wl_listener set_parent;
 	struct wl_listener request_maximize;
 	struct wl_listener request_fullscreen;
 };
 
 void sr_toplevel_create(struct sr_server *server, struct wlr_xdg_toplevel *xdg_toplevel);
+void sr_toplevel_configure(struct sr_toplevel *toplevel);
 void sr_toplevel_focus(struct sr_toplevel *toplevel);
 struct sr_toplevel *sr_toplevel_parent(struct sr_toplevel *toplevel);
 struct sr_toplevel *sr_toplevel_at(struct sr_server *server, double lx, double ly,

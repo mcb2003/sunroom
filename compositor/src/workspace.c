@@ -64,10 +64,23 @@ void sr_workspace_next(struct sr_output *output) {
 	}
 }
 
+void sr_workspace_arrange(struct sr_workspace *workspace) {
+	struct sr_output *output = workspace->output;
+	if (!output) {
+		return;
+	}
+	wlr_scene_node_set_position(&workspace->tree->node, output->box.x, output->box.y);
+	struct sr_toplevel *toplevel;
+	wl_list_for_each(toplevel, &workspace->toplevels, link) {
+		sr_toplevel_configure(toplevel);
+	}
+}
+
 void sr_workspace_map(struct sr_toplevel *toplevel) {
 	struct sr_server *server = toplevel->server;
 	/* Parentage can change between the initial configure and the first buffer. */
 	struct sr_toplevel *parent = sr_toplevel_parent(toplevel);
+	toplevel->transient = parent != NULL;
 	if (parent) {
 		if (toplevel->workspace) {
 			sr_workspace_destroy(toplevel->workspace);
@@ -85,6 +98,7 @@ void sr_workspace_map(struct sr_toplevel *toplevel) {
 	wl_list_insert(&workspace->toplevels, &toplevel->link);
 	wlr_scene_node_reparent(&toplevel->scene_tree->node, workspace->tree);
 	wlr_scene_node_set_enabled(&toplevel->scene_tree->node, true);
+	sr_workspace_arrange(workspace);
 
 	/* A dialog in a background workspace must not steal focus. */
 	struct sr_output *output = workspace->output;

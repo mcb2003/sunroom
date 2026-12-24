@@ -5,6 +5,7 @@
 #define SUNROOM_COMPOSITOR_OUTPUT_H
 
 #include <wayland-server-core.h>
+#include <wlr/util/box.h>
 
 struct sr_server;
 struct wlr_output;
@@ -14,6 +15,8 @@ struct sr_output {
 	struct sr_server *server;
 	struct wlr_output *wlr_output;
 	struct sr_workspace *active;
+	struct wlr_box box;
+	struct wl_listener layout_change;
 	struct wl_listener frame;
 	struct wl_listener request_state;
 	struct wl_listener destroy;
