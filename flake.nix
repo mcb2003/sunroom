@@ -57,6 +57,7 @@
       devShells = forLinux (system: {
         default = nixpkgs.legacyPackages.${system}.mkShell {
           inputsFrom = [ self.packages.${system}.default ];
+          packages = [ nixpkgs.legacyPackages.${system}.gdb ];
         };
       });
     };

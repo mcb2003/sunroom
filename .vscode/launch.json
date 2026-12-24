@@ -1,0 +1,22 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Sunroom compositor",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "Build Sunroom compositor",
+      "program": "${input:compositorPath}",
+      "cwd": "${workspaceFolder}",
+      "MIMode": "gdb"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "compositorPath",
+      "type": "command",
+      "command": "cmake.getLaunchTargetPath",
+      "args": { "targetName": "sunroom-compositor" }
+    }
+  ]
+}

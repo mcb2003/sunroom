@@ -38,6 +38,14 @@ cmake --build --preset release
 cmake --install build/release --prefix "$HOME/.local"
 ```
 
+### VS Code
+
+Open the repository root with the development environment active
+(`nix develop -c code .` on Nix). Install the recommended extensions and
+select **Development** when CMake Tools asks for a configure preset.
+**Run Build Task** builds the compositor, **Run Test Task** builds and runs
+the tests, and **F5** launches the compositor under GDB.
+
 ## License
 
 Sunroom is licensed under the [GNU General Public License, version 3 only](LICENSE)
