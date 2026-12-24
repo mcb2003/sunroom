@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Michael Connor Buchan <mikey@blindcomputing.org>
+
+#ifndef SUNROOM_COMPOSITOR_TOPLEVEL_H
+#define SUNROOM_COMPOSITOR_TOPLEVEL_H
+
+#include <wayland-server-core.h>
+
+struct sr_server;
+struct wlr_surface;
+struct wlr_xdg_toplevel;
+
+struct sr_toplevel {
+	struct wl_list link;
+	struct sr_server *server;
+	struct wlr_xdg_toplevel *xdg_toplevel;
+	struct wlr_scene_tree *scene_tree;
+	struct wl_listener map;
+	struct wl_listener unmap;
+	struct wl_listener commit;
+	struct wl_listener destroy;
+	struct wl_listener request_move;
+	struct wl_listener request_resize;
+	struct wl_listener request_maximize;
+	struct wl_listener request_fullscreen;
+};
+
+void sr_toplevel_create(struct sr_server *server, struct wlr_xdg_toplevel *xdg_toplevel);
+void sr_toplevel_focus(struct sr_toplevel *toplevel);
+void sr_toplevel_focus_next(struct sr_server *server);
+struct sr_toplevel *sr_toplevel_at(struct sr_server *server, double lx, double ly,
+		struct wlr_surface **surface, double *sx, double *sy);
+
+#endif

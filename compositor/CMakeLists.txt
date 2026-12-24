@@ -6,7 +6,16 @@ cmake_pkg_config(IMPORT wayland-protocols ">=1.47" REQUIRED)
 cmake_pkg_config(IMPORT pixman-1 REQUIRED)
 cmake_pkg_config(IMPORT xkbcommon REQUIRED)
 
-add_executable(sunroom-compositor sunroom.c)
+add_executable(sunroom-compositor
+    src/main.c
+    src/cursor.c src/cursor.h
+    src/keyboard.c src/keyboard.h
+    src/output.c src/output.h
+    src/popup.c src/popup.h
+    src/seat.c src/seat.h
+    src/server.c src/server.h
+    src/toplevel.c src/toplevel.h
+)
 set_target_properties(sunroom-compositor PROPERTIES
     C_STANDARD 11
     C_STANDARD_REQUIRED YES
