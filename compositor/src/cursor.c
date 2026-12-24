@@ -8,11 +8,8 @@
 #include <wayland-server-protocol.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_pointer.h>
-#include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_xcursor_manager.h>
-#include <wlr/types/wlr_xdg_shell.h>
-#include <wlr/util/edges.h>
 
 #include "server.h"
 #include "toplevel.h"
@@ -46,117 +43,7 @@ static void seat_pointer_focus_change(struct wl_listener *listener, void *data) 
 	}
 }
 
-static void reset_cursor_mode(struct sr_cursor *cursor) {
-	/* Reset the cursor mode to passthrough. */
-	cursor->mode = SR_CURSOR_PASSTHROUGH;
-	cursor->grabbed_toplevel = NULL;
-}
-
-void sr_cursor_cancel_grab(struct sr_cursor *cursor, struct sr_toplevel *toplevel) {
-	if (cursor->grabbed_toplevel == toplevel) {
-		reset_cursor_mode(cursor);
-	}
-}
-
-void sr_cursor_begin_interactive(struct sr_cursor *cursor, struct sr_toplevel *toplevel,
-		enum sr_cursor_mode mode, uint32_t edges) {
-	/* This function sets up an interactive move or resize operation, where the
-	 * compositor stops propagating pointer events to clients and instead
-	 * consumes them itself, to move or resize windows. */
-	cursor->grabbed_toplevel = toplevel;
-	cursor->mode = mode;
-
-	if (mode == SR_CURSOR_MOVE) {
-		cursor->grab_x = cursor->wlr_cursor->x - toplevel->scene_tree->node.x;
-		cursor->grab_y = cursor->wlr_cursor->y - toplevel->scene_tree->node.y;
-	} else {
-		struct wlr_box *geo_box = &toplevel->xdg_toplevel->base->geometry;
-
-		double border_x = (toplevel->scene_tree->node.x + geo_box->x) +
-			((edges & WLR_EDGE_RIGHT) ? geo_box->width : 0);
-		double border_y = (toplevel->scene_tree->node.y + geo_box->y) +
-			((edges & WLR_EDGE_BOTTOM) ? geo_box->height : 0);
-		cursor->grab_x = cursor->wlr_cursor->x - border_x;
-		cursor->grab_y = cursor->wlr_cursor->y - border_y;
-
-		cursor->grab_geobox = *geo_box;
-		cursor->grab_geobox.x += toplevel->scene_tree->node.x;
-		cursor->grab_geobox.y += toplevel->scene_tree->node.y;
-
-		cursor->resize_edges = edges;
-	}
-}
-
-static void process_cursor_move(struct sr_cursor *cursor) {
-	/* Move the grabbed toplevel to the new position. */
-	struct sr_toplevel *toplevel = cursor->grabbed_toplevel;
-	wlr_scene_node_set_position(&toplevel->scene_tree->node,
-		cursor->wlr_cursor->x - cursor->grab_x,
-		cursor->wlr_cursor->y - cursor->grab_y);
-}
-
-static void process_cursor_resize(struct sr_cursor *cursor) {
-	/*
-	 * Resizing the grabbed toplevel can be a little bit complicated, because we
-	 * could be resizing from any corner or edge. This not only resizes the
-	 * toplevel on one or two axes, but can also move the toplevel if you resize
-	 * from the top or left edges (or top-left corner).
-	 *
-	 * Note that some shortcuts are taken here. In a more fleshed-out
-	 * compositor, you'd wait for the client to prepare a buffer at the new
-	 * size, then commit any movement that was prepared.
-	 */
-	struct sr_toplevel *toplevel = cursor->grabbed_toplevel;
-	double border_x = cursor->wlr_cursor->x - cursor->grab_x;
-	double border_y = cursor->wlr_cursor->y - cursor->grab_y;
-	int new_left = cursor->grab_geobox.x;
-	int new_right = cursor->grab_geobox.x + cursor->grab_geobox.width;
-	int new_top = cursor->grab_geobox.y;
-	int new_bottom = cursor->grab_geobox.y + cursor->grab_geobox.height;
-
-	if (cursor->resize_edges & WLR_EDGE_TOP) {
-		new_top = border_y;
-		if (new_top >= new_bottom) {
-			new_top = new_bottom - 1;
-		}
-	} else if (cursor->resize_edges & WLR_EDGE_BOTTOM) {
-		new_bottom = border_y;
-		if (new_bottom <= new_top) {
-			new_bottom = new_top + 1;
-		}
-	}
-	if (cursor->resize_edges & WLR_EDGE_LEFT) {
-		new_left = border_x;
-		if (new_left >= new_right) {
-			new_left = new_right - 1;
-		}
-	} else if (cursor->resize_edges & WLR_EDGE_RIGHT) {
-		new_right = border_x;
-		if (new_right <= new_left) {
-			new_right = new_left + 1;
-		}
-	}
-
-	struct wlr_box *geo_box = &toplevel->xdg_toplevel->base->geometry;
-	wlr_scene_node_set_position(&toplevel->scene_tree->node,
-		new_left - geo_box->x, new_top - geo_box->y);
-
-	int new_width = new_right - new_left;
-	int new_height = new_bottom - new_top;
-	wlr_xdg_toplevel_set_size(toplevel->xdg_toplevel, new_width, new_height);
-}
-
 static void process_cursor_motion(struct sr_cursor *cursor, uint32_t time) {
-	/* If the mode is non-passthrough, delegate to those functions. */
-	if (cursor->mode == SR_CURSOR_MOVE) {
-		process_cursor_move(cursor);
-		return;
-	} else if (cursor->mode == SR_CURSOR_RESIZE) {
-		process_cursor_resize(cursor);
-		return;
-	}
-
-	/* Otherwise, find the toplevel under the pointer and send the event along. */
 	double sx, sy;
 	struct wlr_seat *seat = cursor->server->seat;
 	struct wlr_surface *surface = NULL;
@@ -227,11 +114,7 @@ static void cursor_button(struct wl_listener *listener, void *data) {
 	/* Notify the client with pointer focus that a button press has occurred */
 	wlr_seat_pointer_notify_button(cursor->server->seat,
 			event->time_msec, event->button, event->state);
-	if (event->state == WL_POINTER_BUTTON_STATE_RELEASED) {
-		/* If you released any buttons, we exit interactive move/resize mode. */
-		reset_cursor_mode(cursor);
-	} else {
-		/* Focus that client if the button was _pressed_ */
+	if (event->state == WL_POINTER_BUTTON_STATE_PRESSED) {
 		double sx, sy;
 		struct wlr_surface *surface = NULL;
 		struct sr_toplevel *toplevel = sr_toplevel_at(cursor->server,
@@ -275,7 +158,6 @@ void sr_cursor_init(struct sr_cursor *cursor, struct sr_server *server) {
 	 * moving the cursor around. More detail on this process is described in
 	 * https://drewdevault.com/2018/07/17/Input-handling-in-wlroots.html.
 	 */
-	cursor->mode = SR_CURSOR_PASSTHROUGH;
 	cursor->motion.notify = cursor_motion;
 	wl_signal_add(&cursor->wlr_cursor->events.motion, &cursor->motion);
 	cursor->motion_absolute.notify = cursor_motion_absolute;
