@@ -8,10 +8,13 @@
 #include <wayland-server-core.h>
 #include <wayland-server-protocol.h>
 #include <wlr/types/wlr_cursor.h>
+#include <wlr/types/wlr_output.h>
+#include <wlr/types/wlr_output_layout.h>
 #include <wlr/types/wlr_pointer.h>
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_xcursor_manager.h>
 
+#include "output.h"
 #include "server.h"
 #include "toplevel.h"
 
@@ -128,7 +131,19 @@ static void cursor_button(struct wl_listener *listener, void *data) {
 		struct wlr_surface *surface = NULL;
 		struct sr_toplevel *toplevel = sr_toplevel_at(cursor->server,
 				cursor->wlr_cursor->x, cursor->wlr_cursor->y, &surface, &sx, &sy);
-		sr_toplevel_focus(toplevel);
+		if (toplevel) {
+			sr_toplevel_focus(toplevel);
+		} else {
+			/* A click on an empty display selects it for the next launch. */
+			struct sr_server *server = cursor->server;
+			struct wlr_output *wlr_output = wlr_output_layout_output_at(
+				server->output_layout, cursor->wlr_cursor->x, cursor->wlr_cursor->y);
+			struct sr_output *output = wlr_output ? wlr_output->data : NULL;
+			if (output && !output->active) {
+				server->focused_output = output;
+				sr_toplevel_clear_focus(server);
+			}
+		}
 	}
 }
 

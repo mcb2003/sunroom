@@ -107,6 +107,59 @@ void sr_workspace_arrange(struct sr_workspace *workspace) {
 	}
 }
 
+static void assign_output(struct sr_workspace *workspace, struct sr_output *output,
+		struct wl_list *history) {
+	wlr_scene_node_set_enabled(&workspace->tree->node, false);
+	wl_list_remove(&workspace->history_link);
+	wl_list_insert(history->prev, &workspace->history_link);
+	workspace->output = output;
+	sr_workspace_arrange(workspace);
+}
+
+void sr_workspace_move(struct sr_workspace *workspace, struct sr_output *output) {
+	struct sr_output *old = workspace->output;
+	bool visible = old && old->active == workspace;
+	bool focused = visible && old == output->server->focused_output;
+	assign_output(workspace, output, &output->history);
+	if (visible) {
+		old->active = NULL;
+		if (focused) {
+			output->server->focused_output = output;
+		}
+		sr_workspace_previous(old);
+	}
+	if (visible || !output->active) {
+		show_workspace(workspace);
+	}
+}
+
+void sr_workspace_migrate(struct sr_server *server, struct sr_output *from,
+		struct sr_output *to) {
+	struct wl_list *source = from ? &from->history : &server->parked;
+	struct wl_list *destination = to ? &to->history : &server->parked;
+	if (wl_list_empty(source)) {
+		return;
+	}
+
+	/* Append in MRU order without displacing the destination's current app. */
+	if (from && from->active) {
+		dismiss_popups(from->active);
+	}
+	struct sr_workspace *workspace, *tmp;
+	wl_list_for_each_safe(workspace, tmp, source, history_link) {
+		assign_output(workspace, to, destination);
+	}
+	if (!to) {
+		sr_toplevel_clear_focus(server);
+		wlr_seat_pointer_notify_clear_focus(server->seat);
+	} else if (!to->active) {
+		sr_workspace_previous(to);
+	} else if (to == server->focused_output) {
+		focus_workspace(to->active);
+		sr_cursor_refresh(&server->cursor);
+	}
+}
+
 void sr_workspace_map(struct sr_toplevel *toplevel) {
 	struct sr_server *server = toplevel->server;
 	/* Parentage can change between the initial configure and the first buffer. */
@@ -123,8 +176,11 @@ void sr_workspace_map(struct sr_toplevel *toplevel) {
 
 	struct sr_workspace *workspace = toplevel->workspace;
 	if (!parent) {
-		workspace->output = server->focused_output;
+		workspace->output = sr_toplevel_target_output(toplevel);
 		wl_list_insert(server->workspaces.prev, &workspace->link);
+		if (!workspace->output) {
+			wl_list_insert(&server->parked, &workspace->history_link);
+		}
 	}
 	wl_list_insert(&workspace->toplevels, &toplevel->link);
 	wlr_scene_node_reparent(&toplevel->scene_tree->node, workspace->tree);
@@ -134,6 +190,7 @@ void sr_workspace_map(struct sr_toplevel *toplevel) {
 	/* A dialog in a background workspace must not steal focus. */
 	struct sr_output *output = workspace->output;
 	if (output && !parent) {
+		server->focused_output = output;
 		show_workspace(workspace);
 	} else if (output && output->active == workspace && output == server->focused_output) {
 		focus_workspace(workspace);
@@ -166,7 +223,7 @@ void sr_workspace_unmap(struct sr_toplevel *toplevel) {
 	if (active) {
 		sr_workspace_previous(output);
 		if (!output->active && output == server->focused_output) {
-			wlr_seat_keyboard_notify_clear_focus(server->seat);
+			sr_toplevel_clear_focus(server);
 			sr_cursor_refresh(&server->cursor);
 		}
 	}

@@ -31,7 +31,9 @@ void sr_toplevel_create(struct sr_server *server, struct wlr_xdg_toplevel *xdg_t
 struct sr_toplevel *sr_toplevel_from_tree(struct wlr_scene_tree *tree);
 void sr_toplevel_clip(struct sr_toplevel *toplevel);
 void sr_toplevel_configure(struct sr_toplevel *toplevel);
+void sr_toplevel_clear_focus(struct sr_server *server);
 void sr_toplevel_focus(struct sr_toplevel *toplevel);
+struct sr_output *sr_toplevel_target_output(struct sr_toplevel *toplevel);
 struct sr_toplevel *sr_toplevel_parent(struct sr_toplevel *toplevel);
 struct sr_toplevel *sr_toplevel_at(struct sr_server *server, double lx, double ly,
 		struct wlr_surface **surface, double *sx, double *sy);

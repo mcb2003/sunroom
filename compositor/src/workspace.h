@@ -23,6 +23,9 @@ void sr_workspace_destroy(struct sr_workspace *workspace);
 void sr_workspace_arrange(struct sr_workspace *workspace);
 void sr_workspace_map(struct sr_toplevel *toplevel);
 void sr_workspace_unmap(struct sr_toplevel *toplevel);
+void sr_workspace_move(struct sr_workspace *workspace, struct sr_output *output);
+void sr_workspace_migrate(struct sr_server *server, struct sr_output *from,
+	struct sr_output *to);
 void sr_workspace_step(struct sr_output *output, int direction);
 void sr_workspace_previous(struct sr_output *output);
 

@@ -65,19 +65,16 @@ static void output_destroy(struct wl_listener *listener, void *data) {
 	wl_list_remove(&output->request_state.link);
 	wl_list_remove(&output->destroy.link);
 	wl_list_remove(&output->link);
+	output->wlr_output->data = NULL;
+
 	struct sr_server *server = output->server;
-	struct sr_workspace *workspace;
-	wl_list_for_each(workspace, &server->workspaces, link) {
-		if (workspace->output == output) {
-			wl_list_remove(&workspace->history_link);
-			wl_list_init(&workspace->history_link);
-			workspace->output = NULL;
-			wlr_scene_node_set_enabled(&workspace->tree->node, false);
-		}
+	struct sr_output *target = server->focused_output;
+	if (target == output) {
+		target = wl_list_empty(&server->outputs) ? NULL :
+			wl_container_of(server->outputs.next, target, link);
+		server->focused_output = target;
 	}
-	if (server->focused_output == output) {
-		server->focused_output = NULL;
-	}
+	sr_workspace_migrate(server, output, target);
 	free(output);
 }
 
@@ -108,6 +105,7 @@ void sr_output_create(struct sr_server *server, struct wlr_output *wlr_output) {
 	/* Allocates and configures our state for this output */
 	struct sr_output *output = calloc(1, sizeof(*output));
 	output->wlr_output = wlr_output;
+	wlr_output->data = output;
 	output->server = server;
 	wl_list_init(&output->history);
 
@@ -143,4 +141,7 @@ void sr_output_create(struct sr_server *server, struct wlr_output *wlr_output) {
 		wlr_output);
 	struct wlr_scene_output *scene_output = wlr_scene_output_create(server->scene, wlr_output);
 	wlr_scene_output_layout_add_output(server->scene_layout, l_output, scene_output);
+	if (!wl_list_empty(&server->parked)) {
+		sr_workspace_migrate(server, NULL, output);
+	}
 }

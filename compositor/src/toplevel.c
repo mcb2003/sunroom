@@ -8,6 +8,7 @@
 #include <wayland-server-core.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_keyboard.h>
+#include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_xdg_shell.h>
@@ -17,8 +18,22 @@
 #include "server.h"
 #include "workspace.h"
 
+static void deactivate_focused(struct wlr_seat *seat) {
+	struct wlr_surface *surface = seat->keyboard_state.focused_surface;
+	if (surface && surface->mapped) {
+		struct wlr_xdg_toplevel *xdg = wlr_xdg_toplevel_try_from_wlr_surface(surface);
+		if (xdg) {
+			wlr_xdg_toplevel_set_activated(xdg, false);
+		}
+	}
+}
+
+void sr_toplevel_clear_focus(struct sr_server *server) {
+	deactivate_focused(server->seat);
+	wlr_seat_keyboard_notify_clear_focus(server->seat);
+}
+
 void sr_toplevel_focus(struct sr_toplevel *toplevel) {
-	/* Note: this function only deals with keyboard focus. */
 	if (!toplevel || !toplevel->workspace || !toplevel->workspace->output ||
 			toplevel->workspace->output->active != toplevel->workspace) {
 		return;
@@ -26,24 +41,11 @@ void sr_toplevel_focus(struct sr_toplevel *toplevel) {
 	struct sr_server *server = toplevel->server;
 	server->focused_output = toplevel->workspace->output;
 	struct wlr_seat *seat = server->seat;
-	struct wlr_surface *prev_surface = seat->keyboard_state.focused_surface;
 	struct wlr_surface *surface = toplevel->xdg_toplevel->base->surface;
-	if (prev_surface == surface) {
-		/* Don't re-focus an already focused surface. */
+	if (seat->keyboard_state.focused_surface == surface) {
 		return;
 	}
-	if (prev_surface && prev_surface->mapped) {
-		/*
-		 * Deactivate the previously focused surface. This lets the client know
-		 * it no longer has focus and the client will repaint accordingly, e.g.
-		 * stop displaying a caret.
-		 */
-		struct wlr_xdg_toplevel *prev_toplevel =
-			wlr_xdg_toplevel_try_from_wlr_surface(prev_surface);
-		if (prev_toplevel != NULL) {
-			wlr_xdg_toplevel_set_activated(prev_toplevel, false);
-		}
-	}
+	deactivate_focused(seat);
 	struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(seat);
 	/* Move the toplevel to the front */
 	if (toplevel->transient) {
@@ -53,11 +55,6 @@ void sr_toplevel_focus(struct sr_toplevel *toplevel) {
 	wl_list_insert(&toplevel->workspace->toplevels, &toplevel->link);
 	/* Activate the new surface */
 	wlr_xdg_toplevel_set_activated(toplevel->xdg_toplevel, true);
-	/*
-	 * Tell the seat to have the keyboard enter this surface. wlroots will keep
-	 * track of this and automatically send key events to the appropriate
-	 * clients without additional work on your part.
-	 */
 	/* A held navigation shortcut belongs to the compositor. */
 	wlr_seat_keyboard_notify_enter(seat, surface, NULL, 0,
 		keyboard ? &keyboard->modifiers : NULL);
@@ -149,6 +146,15 @@ static void position_toplevel(struct sr_toplevel *toplevel) {
 	sr_toplevel_clip(toplevel);
 }
 
+struct sr_output *sr_toplevel_target_output(struct sr_toplevel *toplevel) {
+	struct wlr_xdg_toplevel_requested *requested = &toplevel->xdg_toplevel->requested;
+	if (requested->fullscreen && requested->fullscreen_output &&
+			requested->fullscreen_output->data) {
+		return requested->fullscreen_output->data;
+	}
+	return toplevel->server->focused_output;
+}
+
 void sr_toplevel_configure(struct sr_toplevel *toplevel) {
 	struct wlr_xdg_toplevel *xdg = toplevel->xdg_toplevel;
 	if (!xdg->base->initialized) {
@@ -164,7 +170,7 @@ void sr_toplevel_configure(struct sr_toplevel *toplevel) {
 	} else {
 		/* A pending window must not hold a reference to a disappearing output. */
 		struct sr_toplevel *parent = sr_toplevel_parent(toplevel);
-		output = parent ? parent->workspace->output : toplevel->server->focused_output;
+		output = parent ? parent->workspace->output : sr_toplevel_target_output(toplevel);
 		transient = parent != NULL;
 	}
 
@@ -230,6 +236,15 @@ static void xdg_toplevel_request_maximize(struct wl_listener *listener, void *da
 
 static void xdg_toplevel_request_fullscreen(struct wl_listener *listener, void *data) {
 	struct sr_toplevel *toplevel = wl_container_of(listener, toplevel, request_fullscreen);
+	struct wlr_xdg_toplevel *xdg = toplevel->xdg_toplevel;
+	if (xdg->base->surface->mapped && !toplevel->transient &&
+			xdg->requested.fullscreen && xdg->requested.fullscreen_output) {
+		struct sr_output *output = sr_toplevel_target_output(toplevel);
+		if (output && output != toplevel->workspace->output) {
+			sr_workspace_move(toplevel->workspace, output);
+			return;
+		}
+	}
 	sr_toplevel_configure(toplevel);
 }
 

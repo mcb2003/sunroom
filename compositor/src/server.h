@@ -20,6 +20,7 @@ struct sr_server {
 	struct wl_listener new_xdg_toplevel;
 	struct wl_listener new_xdg_popup;
 	struct wl_list workspaces;
+	struct wl_list parked; // Retain history while no output is connected.
 
 	struct wlr_output_layout *output_layout;
 	struct wl_list outputs;
