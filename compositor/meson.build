@@ -2,7 +2,7 @@
 
 executable(
     'sunroom-compositor',
-    'tinywl.c',
+    'sunroom.c',
     # Wayland event callbacks have a fixed signature.
     c_args: ['-DWLR_USE_UNSTABLE', '-Wno-unused-parameter'],
     dependencies: [
