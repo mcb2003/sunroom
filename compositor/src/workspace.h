@@ -8,6 +8,7 @@
 
 struct sr_output;
 struct sr_server;
+struct timespec;
 struct sr_toplevel;
 
 struct sr_workspace {
@@ -27,6 +28,8 @@ void sr_workspace_move(struct sr_workspace *workspace, struct sr_output *output)
 void sr_workspace_migrate(struct sr_server *server, struct sr_output *from,
 	struct sr_output *to);
 void sr_workspace_step(struct sr_output *output, int direction);
+void sr_workspace_frame(struct sr_output *output, const struct timespec *now);
+void sr_workspace_stop_slide(struct sr_output *output);
 void sr_workspace_previous(struct sr_output *output);
 
 #endif

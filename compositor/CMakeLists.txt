@@ -14,6 +14,7 @@ add_executable(sunroom-compositor
     src/popup.c src/popup.h
     src/seat.c src/seat.h
     src/server.c src/server.h
+    src/slide.c src/slide.h
     src/toplevel.c src/toplevel.h
     src/workspace.c src/workspace.h
 )
@@ -30,6 +31,7 @@ target_link_libraries(sunroom-compositor PRIVATE
     PkgConfig::wayland-protocols
     PkgConfig::pixman-1
     PkgConfig::xkbcommon
+    m
 )
 
 if(CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
@@ -47,4 +49,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
         COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/headless.sh" "$<TARGET_FILE:sunroom-compositor>"
     )
     set_tests_properties(compositor.headless PROPERTIES TIMEOUT 15 SKIP_RETURN_CODE 77)
+
+    add_executable(sunroom-slide-test tests/slide.c src/slide.c)
+    target_compile_features(sunroom-slide-test PRIVATE c_std_11)
+    target_include_directories(sunroom-slide-test PRIVATE src)
+    target_link_libraries(sunroom-slide-test PRIVATE m)
+    add_test(NAME compositor.slide COMMAND sunroom-slide-test)
 endif()

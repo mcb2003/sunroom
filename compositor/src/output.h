@@ -4,8 +4,11 @@
 #ifndef SUNROOM_COMPOSITOR_OUTPUT_H
 #define SUNROOM_COMPOSITOR_OUTPUT_H
 
+#include <time.h>
 #include <wayland-server-core.h>
 #include <wlr/util/box.h>
+
+#include "slide.h"
 
 struct sr_server;
 struct wlr_output;
@@ -17,6 +20,8 @@ struct sr_output {
 	struct sr_workspace *active;
 	struct wl_list history;
 	struct wlr_box box;
+	struct sr_slide slide;
+	struct timespec last_frame;
 	struct wl_listener layout_change;
 	struct wl_listener frame;
 	struct wl_listener request_state;

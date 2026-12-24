@@ -11,11 +11,18 @@
       "problemMatcher": "$gcc"
     },
     {
+      "label": "Build Sunroom with tests",
+      "type": "cmake",
+      "command": "build",
+      "preset": "${command:cmake.activeBuildPresetName}",
+      "problemMatcher": "$gcc"
+    },
+    {
       "label": "Run Sunroom tests",
       "type": "cmake",
       "command": "test",
       "preset": "${command:cmake.activeTestPresetName}",
-      "dependsOn": "Build Sunroom compositor",
+      "dependsOn": "Build Sunroom with tests",
       "group": { "kind": "test", "isDefault": true },
       "problemMatcher": []
     }

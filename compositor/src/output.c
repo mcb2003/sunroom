@@ -24,12 +24,14 @@ static void output_frame(struct wl_listener *listener, void *data) {
 	struct wlr_scene_output *scene_output = wlr_scene_get_scene_output(
 		scene, output->wlr_output);
 
-	/* Render the scene if needed and commit the output */
-	wlr_scene_output_commit(scene_output, NULL);
-
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
+	sr_workspace_frame(output, &now);
+	wlr_scene_output_commit(scene_output, NULL);
 	wlr_scene_output_send_frame_done(scene_output, &now);
+	if (output->slide.moving) {
+		wlr_output_schedule_frame(output->wlr_output);
+	}
 }
 
 static void output_request_state(struct wl_listener *listener, void *data) {
@@ -48,6 +50,7 @@ static void output_layout_change(struct wl_listener *listener, void *data) {
 	if (wlr_box_equal(&box, &output->box)) {
 		return;
 	}
+	sr_workspace_stop_slide(output);
 	output->box = box;
 	struct sr_workspace *workspace;
 	wl_list_for_each(workspace, &output->server->workspaces, link) {

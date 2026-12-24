@@ -86,8 +86,13 @@ struct sr_toplevel *sr_toplevel_at(struct sr_server *server, double lx, double l
 		return NULL;
 	}
 
+	struct sr_toplevel *toplevel = sr_toplevel_from_tree(node->parent);
+	if (!toplevel || !toplevel->workspace || !toplevel->workspace->output ||
+			toplevel->workspace->output->active != toplevel->workspace) {
+		return NULL;
+	}
 	*surface = scene_surface->surface;
-	return sr_toplevel_from_tree(node->parent);
+	return toplevel;
 }
 
 struct sr_toplevel *sr_toplevel_from_tree(struct wlr_scene_tree *tree) {

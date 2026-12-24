@@ -4,8 +4,11 @@
 #include "workspace.h"
 
 #include <assert.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stdlib.h>
+#include <time.h>
+#include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_xdg_shell.h>
@@ -13,6 +16,7 @@
 #include "cursor.h"
 #include "output.h"
 #include "server.h"
+#include "slide.h"
 #include "toplevel.h"
 
 struct sr_workspace *sr_workspace_create(struct sr_server *server) {
@@ -48,19 +52,56 @@ static void dismiss_popups(struct sr_workspace *workspace) {
 	}
 }
 
-static void show_workspace(struct sr_workspace *workspace) {
+static void remember_workspace(struct sr_workspace *workspace) {
+	wl_list_remove(&workspace->history_link);
+	wl_list_insert(&workspace->output->history, &workspace->history_link);
+}
+
+static void activate(struct sr_workspace *workspace) {
 	struct sr_output *output = workspace->output;
 	if (output->active && output->active != workspace) {
 		dismiss_popups(output->active);
-		wlr_scene_node_set_enabled(&output->active->tree->node, false);
 	}
 	output->active = workspace;
-	wl_list_remove(&workspace->history_link);
-	wl_list_insert(&output->history, &workspace->history_link);
-	wlr_scene_node_set_enabled(&workspace->tree->node, true);
 	if (output == output->server->focused_output) {
 		focus_workspace(workspace);
 	}
+}
+
+static void position_workspace(struct sr_workspace *workspace, int offset) {
+	struct sr_output *output = workspace->output;
+	wlr_scene_node_set_position(&workspace->tree->node,
+		output->box.x + offset, output->box.y);
+	struct sr_toplevel *toplevel;
+	wl_list_for_each(toplevel, &workspace->toplevels, link) {
+		sr_toplevel_clip(toplevel);
+	}
+}
+
+/* A change to the strip invalidates its indices. Keep the focused workspace. */
+void sr_workspace_stop_slide(struct sr_output *output) {
+	if (!output || !output->slide.moving) {
+		return;
+	}
+	output->slide.moving = false;
+	struct sr_workspace *workspace;
+	wl_list_for_each(workspace, &output->history, history_link) {
+		wlr_scene_node_set_enabled(&workspace->tree->node, workspace == output->active);
+	}
+	position_workspace(output->active, 0);
+	remember_workspace(output->active);
+}
+
+static void show_workspace(struct sr_workspace *workspace) {
+	struct sr_output *output = workspace->output;
+	sr_workspace_stop_slide(output);
+	if (output->active && output->active != workspace) {
+		wlr_scene_node_set_enabled(&output->active->tree->node, false);
+	}
+	position_workspace(workspace, 0);
+	wlr_scene_node_set_enabled(&workspace->tree->node, true);
+	activate(workspace);
+	remember_workspace(workspace);
 	sr_cursor_refresh(&output->server->cursor);
 }
 
@@ -68,18 +109,55 @@ void sr_workspace_step(struct sr_output *output, int direction) {
 	if (!output || !output->active) {
 		return;
 	}
-	struct wl_list *link = &output->active->link;
-	for (;;) {
-		link = direction < 0 ? link->prev : link->next;
-		if (link == &output->server->workspaces) {
-			return;
-		}
-		struct sr_workspace *workspace = wl_container_of(link, workspace, link);
+	int active = 0, count = 0;
+	struct sr_workspace *workspace;
+	wl_list_for_each(workspace, &output->server->workspaces, link) {
 		if (workspace->output == output) {
-			show_workspace(workspace);
-			return;
+			if (workspace == output->active) {
+				active = count;
+			}
+			count++;
 		}
 	}
+	if (!output->slide.moving) {
+		clock_gettime(CLOCK_MONOTONIC, &output->last_frame);
+	}
+	sr_slide_step(&output->slide, active, count, direction);
+	if (output->slide.moving) {
+		wlr_output_schedule_frame(output->wlr_output);
+	}
+}
+
+void sr_workspace_frame(struct sr_output *output, const struct timespec *now) {
+	struct sr_slide *slide = &output->slide;
+	if (!slide->moving) {
+		return;
+	}
+	double elapsed = now->tv_sec - output->last_frame.tv_sec +
+		(now->tv_nsec - output->last_frame.tv_nsec) / 1e9;
+	output->last_frame = *now;
+	sr_slide_advance(slide, elapsed);
+
+	int index = 0;
+	struct sr_workspace *workspace;
+	wl_list_for_each(workspace, &output->server->workspaces, link) {
+		if (workspace->output != output) {
+			continue;
+		}
+		double distance = index++ - slide->position;
+		bool visible = fabs(distance) < 1;
+		if (visible) {
+			position_workspace(workspace, lround(distance * output->box.width));
+		}
+		wlr_scene_node_set_enabled(&workspace->tree->node, visible);
+		if (fabs(distance) < 0.5 && workspace != output->active) {
+			activate(workspace);
+		}
+	}
+	if (!slide->moving) {
+		remember_workspace(output->active);
+	}
+	sr_cursor_refresh(&output->server->cursor);
 }
 
 void sr_workspace_previous(struct sr_output *output) {
@@ -118,6 +196,8 @@ static void assign_output(struct sr_workspace *workspace, struct sr_output *outp
 
 void sr_workspace_move(struct sr_workspace *workspace, struct sr_output *output) {
 	struct sr_output *old = workspace->output;
+	sr_workspace_stop_slide(old);
+	sr_workspace_stop_slide(output);
 	bool visible = old && old->active == workspace;
 	bool focused = visible && old == output->server->focused_output;
 	assign_output(workspace, output, &output->history);
@@ -140,6 +220,9 @@ void sr_workspace_migrate(struct sr_server *server, struct sr_output *from,
 	if (wl_list_empty(source)) {
 		return;
 	}
+
+	sr_workspace_stop_slide(from);
+	sr_workspace_stop_slide(to);
 
 	/* Append in MRU order without displacing the destination's current app. */
 	if (from && from->active) {
@@ -215,6 +298,7 @@ void sr_workspace_unmap(struct sr_toplevel *toplevel) {
 		return;
 	}
 
+	sr_workspace_stop_slide(output);
 	bool active = output && output->active == workspace;
 	if (active) {
 		output->active = NULL;
