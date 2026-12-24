@@ -31,5 +31,7 @@ void sr_workspace_step(struct sr_output *output, int direction);
 void sr_workspace_frame(struct sr_output *output, const struct timespec *now);
 void sr_workspace_stop_slide(struct sr_output *output);
 void sr_workspace_previous(struct sr_output *output);
+void sr_workspace_close(struct sr_output *output);
+void sr_workspace_close_focused(struct sr_output *output);
 
 #endif

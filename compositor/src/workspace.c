@@ -37,9 +37,9 @@ void sr_workspace_destroy(struct sr_workspace *workspace) {
 	free(workspace);
 }
 
-static void focus_workspace(struct sr_workspace *workspace) {
+static struct sr_toplevel *focused_toplevel(struct sr_workspace *workspace) {
 	struct sr_toplevel *first = wl_container_of(workspace->toplevels.next, first, link);
-	sr_toplevel_focus(first);
+	return first;
 }
 
 static void dismiss_popups(struct sr_workspace *workspace) {
@@ -64,7 +64,7 @@ static void activate(struct sr_workspace *workspace) {
 	}
 	output->active = workspace;
 	if (output == output->server->focused_output) {
-		focus_workspace(workspace);
+		sr_toplevel_focus(focused_toplevel(workspace));
 	}
 }
 
@@ -173,6 +173,26 @@ void sr_workspace_previous(struct sr_output *output) {
 	}
 }
 
+void sr_workspace_close_focused(struct sr_output *output) {
+	if (output && output->active) {
+		sr_workspace_stop_slide(output);
+		wlr_xdg_toplevel_send_close(focused_toplevel(output->active)->xdg_toplevel);
+	}
+}
+
+void sr_workspace_close(struct sr_output *output) {
+	if (!output || !output->active) {
+		return;
+	}
+	sr_workspace_stop_slide(output);
+	/* Close events are asynchronous. This dispatch covers the current members
+	 * only, leaving any subsequent save prompts for the user to answer. */
+	struct sr_toplevel *toplevel;
+	wl_list_for_each(toplevel, &output->active->toplevels, link) {
+		wlr_xdg_toplevel_send_close(toplevel->xdg_toplevel);
+	}
+}
+
 void sr_workspace_arrange(struct sr_workspace *workspace) {
 	struct sr_output *output = workspace->output;
 	if (!output) {
@@ -238,7 +258,7 @@ void sr_workspace_migrate(struct sr_server *server, struct sr_output *from,
 	} else if (!to->active) {
 		sr_workspace_previous(to);
 	} else if (to == server->focused_output) {
-		focus_workspace(to->active);
+		sr_toplevel_focus(focused_toplevel(to->active));
 		sr_cursor_refresh(&server->cursor);
 	}
 }
@@ -276,7 +296,7 @@ void sr_workspace_map(struct sr_toplevel *toplevel) {
 		server->focused_output = output;
 		show_workspace(workspace);
 	} else if (output && output->active == workspace && output == server->focused_output) {
-		focus_workspace(workspace);
+		sr_toplevel_focus(focused_toplevel(workspace));
 	}
 }
 
@@ -293,7 +313,7 @@ void sr_workspace_unmap(struct sr_toplevel *toplevel) {
 
 	if (!wl_list_empty(&workspace->toplevels)) {
 		if (output && output->active == workspace && output == server->focused_output) {
-			focus_workspace(workspace);
+			sr_toplevel_focus(focused_toplevel(workspace));
 		}
 		return;
 	}

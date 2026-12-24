@@ -50,6 +50,10 @@ static bool handle_keybinding(struct sr_server *server, uint32_t modifiers,
 		xkb_keysym_t sym) {
 	if (modifiers & WLR_MODIFIER_LOGO) {
 		switch (sym) {
+		case XKB_KEY_q:
+		case XKB_KEY_Q:
+			sr_workspace_close(server->focused_output);
+			return true;
 		case XKB_KEY_Left:
 			sr_workspace_step(server->focused_output, -1);
 			return true;
@@ -62,6 +66,9 @@ static bool handle_keybinding(struct sr_server *server, uint32_t modifiers,
 		switch (sym) {
 		case XKB_KEY_Escape:
 			wl_display_terminate(server->wl_display);
+			return true;
+		case XKB_KEY_F4:
+			sr_workspace_close_focused(server->focused_output);
 			return true;
 		case XKB_KEY_Tab:
 			sr_workspace_previous(server->focused_output);
