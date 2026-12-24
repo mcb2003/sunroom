@@ -15,22 +15,28 @@ nix build
 ## Development
 
 Enter the build environment with `nix develop`. For a manual build, install a
-C11 compiler with GNU extensions, CMake 4.3 or newer, Ninja, pkg-config and the development
-files for wlroots 0.20, Wayland, wayland-protocols 1.47 or newer, Pixman and
-libxkbcommon.
+C11 compiler with GNU extensions, CMake 4.3 or newer, Ninja, pkg-config and
+the development files for wlroots 0.20, Wayland, wayland-protocols 1.47 or
+newer, Pixman and libxkbcommon. The headless test uses `wayland-info` from
+`wayland-utils` and skips itself if the tool is unavailable.
 
 ```sh
-cmake --preset dev
-cmake --build --preset dev
+cmake --workflow --preset dev
 ./build/dev/compositor/sunroom-compositor -s 'foot'
 ```
 
-The `dev` preset builds with optimizations and debug symbols. Use the
-`release` preset for a separate build in `build/release`. Both presets
-generate `compile_commands.json` in their build directories.
+The `dev` workflow configures, builds and tests with optimizations and debug
+symbols. To repeat individual steps, use `cmake --preset dev`,
+`cmake --build --preset dev` or `ctest --preset dev`.
 
-To install a release build under your home directory, run
-`cmake --install build/release --prefix "$HOME/.local"`.
+Both presets generate `compile_commands.json` in their build directories.
+To build and install a release under your home directory, run
+
+```sh
+cmake --preset release
+cmake --build --preset release
+cmake --install build/release --prefix "$HOME/.local"
+```
 
 ## License
 

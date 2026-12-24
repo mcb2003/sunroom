@@ -31,3 +31,10 @@ if(CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
 endif()
 
 install(TARGETS sunroom-compositor RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME compositor.headless
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/headless.sh" "$<TARGET_FILE:sunroom-compositor>"
+    )
+    set_tests_properties(compositor.headless PROPERTIES TIMEOUT 15 SKIP_RETURN_CODE 77)
+endif()

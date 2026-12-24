@@ -38,6 +38,9 @@
               libxkbcommon
             ];
 
+            doCheck = true;
+            nativeCheckInputs = [ pkgs.wayland-utils ];
+
             meta = {
               description = "Sunroom Wayland compositor";
               license = pkgs.lib.licenses.gpl3Only;

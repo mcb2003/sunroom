@@ -15,6 +15,7 @@ project(Sunroom
 )
 
 include(GNUInstallDirs)
+include(CTest)
 
 option(SUNROOM_BUILD_COMPOSITOR "Build the Wayland compositor" ON)
 if(SUNROOM_BUILD_COMPOSITOR)
