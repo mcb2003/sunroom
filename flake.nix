@@ -26,7 +26,7 @@
             strictDeps = true;
 
             nativeBuildInputs = with pkgs; [
-              meson
+              cmake
               ninja
               pkg-config
             ];

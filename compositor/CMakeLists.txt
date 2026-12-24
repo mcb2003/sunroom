@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+cmake_pkg_config(IMPORT wlroots-0.20 REQUIRED)
+cmake_pkg_config(IMPORT wayland-server REQUIRED)
+cmake_pkg_config(IMPORT wayland-protocols ">=1.47" REQUIRED)
+cmake_pkg_config(IMPORT pixman-1 REQUIRED)
+cmake_pkg_config(IMPORT xkbcommon REQUIRED)
+
+add_executable(sunroom-compositor sunroom.c)
+set_target_properties(sunroom-compositor PROPERTIES
+    C_STANDARD 11
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS YES
+    SPDX_LICENSE "${PROJECT_SPDX_LICENSE}"
+)
+target_compile_definitions(sunroom-compositor PRIVATE WLR_USE_UNSTABLE)
+target_link_libraries(sunroom-compositor PRIVATE
+    PkgConfig::wlroots-0.20
+    PkgConfig::wayland-server
+    PkgConfig::wayland-protocols
+    PkgConfig::pixman-1
+    PkgConfig::xkbcommon
+)
+
+if(CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
+    target_compile_options(sunroom-compositor PRIVATE
+        -Wall -Wextra -Wpedantic
+        # Wayland callbacks have fixed signatures.
+        -Wno-unused-parameter
+    )
+endif()
+
+install(TARGETS sunroom-compositor RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")

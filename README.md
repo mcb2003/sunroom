@@ -14,16 +14,23 @@ nix build
 
 ## Development
 
-Use `nix develop` to enter the build environment. For a manual build, install
-a C compiler, Meson 1.1 or newer, Ninja, pkg-config and the development files
-for wlroots 0.20, Wayland, wayland-protocols 1.47 or newer, Pixman and
+Enter the build environment with `nix develop`. For a manual build, install a
+C11 compiler with GNU extensions, CMake 4.3 or newer, Ninja, pkg-config and the development
+files for wlroots 0.20, Wayland, wayland-protocols 1.47 or newer, Pixman and
 libxkbcommon.
 
 ```sh
-meson setup build
-meson compile -C build
-./build/compositor/sunroom-compositor -s 'foot'
+cmake --preset dev
+cmake --build --preset dev
+./build/dev/compositor/sunroom-compositor -s 'foot'
 ```
+
+The `dev` preset builds with optimizations and debug symbols. Use the
+`release` preset for a separate build in `build/release`. Both presets
+generate `compile_commands.json` in their build directories.
+
+To install a release build under your home directory, run
+`cmake --install build/release --prefix "$HOME/.local"`.
 
 ## License
 
