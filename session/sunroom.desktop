@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Sunroom
+Comment=A Wayland desktop for the big screen
+DesktopNames=X-Sunroom;
+TryExec=uwsm
+Exec=uwsm start -N Sunroom -e -D X-Sunroom -- sunroom-compositor -s "exec uwsm finalize"

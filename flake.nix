@@ -41,6 +41,14 @@
             doCheck = true;
             nativeCheckInputs = [ pkgs.wayland-utils ];
 
+            # GDM starts sessions with a restricted PATH on NixOS.
+            postInstall = ''
+              substituteInPlace "$out/share/wayland-sessions/sunroom.desktop" \
+                --replace-fail 'uwsm' '${pkgs.lib.getExe pkgs.uwsm}' \
+                --replace-fail 'sunroom-compositor' "$out/bin/sunroom-compositor"
+            '';
+            passthru.providedSessions = [ "sunroom" ];
+
             meta = {
               description = "Sunroom Wayland compositor";
               license = pkgs.lib.licenses.gpl3Only;

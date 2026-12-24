@@ -21,3 +21,8 @@ option(SUNROOM_BUILD_COMPOSITOR "Build the Wayland compositor" ON)
 if(SUNROOM_BUILD_COMPOSITOR)
     add_subdirectory(compositor)
 endif()
+
+option(SUNROOM_INSTALL_SESSION "Install the UWSM Wayland login session" ${SUNROOM_BUILD_COMPOSITOR})
+if(SUNROOM_INSTALL_SESSION)
+    add_subdirectory(session)
+endif()

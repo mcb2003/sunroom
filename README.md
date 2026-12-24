@@ -12,6 +12,19 @@ nix build
 ./result/bin/sunroom-compositor -s 'foot'
 ```
 
+## Wayland login session
+
+The `sunroom.desktop` session uses [UWSM](https://github.com/Vladimir-csp/uwsm)
+to manage the graphical session and start XDG autostart applications. Install
+UWSM and its systemd user units alongside Sunroom. On NixOS, enable
+`programs.uwsm.enable` and add the Sunroom package to
+`services.displayManager.sessionPackages`.
+
+To start an application only when logging into Sunroom, add
+`OnlyShowIn=X-Sunroom;` to its entry in `~/.config/autostart/`. Running
+`sunroom-compositor` directly leaves the surrounding desktop session alone.
+To omit the login entry, configure with `-DSUNROOM_INSTALL_SESSION=OFF`.
+
 ## Development
 
 Enter the build environment with `nix develop`. For a manual build, install a
