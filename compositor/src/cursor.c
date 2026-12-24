@@ -4,6 +4,7 @@
 #include "cursor.h"
 
 #include <stdint.h>
+#include <time.h>
 #include <wayland-server-core.h>
 #include <wayland-server-protocol.h>
 #include <wlr/types/wlr_cursor.h>
@@ -74,6 +75,14 @@ static void process_cursor_motion(struct sr_cursor *cursor, uint32_t time) {
 		 * the last client to have the cursor over it. */
 		wlr_seat_pointer_clear_focus(seat);
 	}
+}
+
+void sr_cursor_refresh(struct sr_cursor *cursor) {
+	/* A workspace switch changes what is under a stationary pointer. */
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	process_cursor_motion(cursor, now.tv_sec * 1000 + now.tv_nsec / 1000000);
+	wlr_seat_pointer_notify_frame(cursor->server->seat);
 }
 
 static void cursor_motion(struct wl_listener *listener, void *data) {

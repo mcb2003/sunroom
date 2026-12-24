@@ -8,7 +8,9 @@
 #include <stdlib.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_seat.h>
+#include <wlr/types/wlr_xdg_shell.h>
 
+#include "cursor.h"
 #include "output.h"
 #include "server.h"
 #include "toplevel.h"
@@ -16,6 +18,7 @@
 struct sr_workspace *sr_workspace_create(struct sr_server *server) {
 	struct sr_workspace *workspace = calloc(1, sizeof(*workspace));
 	wl_list_init(&workspace->link);
+	wl_list_init(&workspace->history_link);
 	wl_list_init(&workspace->toplevels);
 	workspace->tree = wlr_scene_tree_create(&server->scene->tree);
 	wlr_scene_node_set_enabled(&workspace->tree->node, false);
@@ -25,6 +28,7 @@ struct sr_workspace *sr_workspace_create(struct sr_server *server) {
 void sr_workspace_destroy(struct sr_workspace *workspace) {
 	assert(wl_list_empty(&workspace->toplevels));
 	wl_list_remove(&workspace->link);
+	wl_list_remove(&workspace->history_link);
 	wlr_scene_node_destroy(&workspace->tree->node);
 	free(workspace);
 }
@@ -34,30 +38,57 @@ static void focus_workspace(struct sr_workspace *workspace) {
 	sr_toplevel_focus(first);
 }
 
+static void dismiss_popups(struct sr_workspace *workspace) {
+	struct sr_toplevel *toplevel;
+	wl_list_for_each(toplevel, &workspace->toplevels, link) {
+		struct wlr_xdg_popup *popup, *tmp;
+		wl_list_for_each_safe(popup, tmp, &toplevel->xdg_toplevel->base->popups, link) {
+			wlr_xdg_popup_destroy(popup);
+		}
+	}
+}
+
 static void show_workspace(struct sr_workspace *workspace) {
 	struct sr_output *output = workspace->output;
-	if (output->active) {
+	if (output->active && output->active != workspace) {
+		dismiss_popups(output->active);
 		wlr_scene_node_set_enabled(&output->active->tree->node, false);
 	}
 	output->active = workspace;
+	wl_list_remove(&workspace->history_link);
+	wl_list_insert(&output->history, &workspace->history_link);
 	wlr_scene_node_set_enabled(&workspace->tree->node, true);
 	if (output == output->server->focused_output) {
 		focus_workspace(workspace);
 	}
+	sr_cursor_refresh(&output->server->cursor);
 }
 
-void sr_workspace_next(struct sr_output *output) {
-	if (!output) {
+void sr_workspace_step(struct sr_output *output, int direction) {
+	if (!output || !output->active) {
 		return;
 	}
-	struct wl_list *list = &output->server->workspaces;
-	struct wl_list *start = output->active ? &output->active->link : list;
-	for (struct wl_list *link = start->next; link != start; link = link->next) {
-		if (link == list) {
-			continue;
+	struct wl_list *link = &output->active->link;
+	for (;;) {
+		link = direction < 0 ? link->prev : link->next;
+		if (link == &output->server->workspaces) {
+			return;
 		}
 		struct sr_workspace *workspace = wl_container_of(link, workspace, link);
 		if (workspace->output == output) {
+			show_workspace(workspace);
+			return;
+		}
+	}
+}
+
+void sr_workspace_previous(struct sr_output *output) {
+	if (!output) {
+		return;
+	}
+	struct sr_workspace *workspace;
+	wl_list_for_each(workspace, &output->history, history_link) {
+		if (workspace != output->active) {
 			show_workspace(workspace);
 			return;
 		}
@@ -127,13 +158,16 @@ void sr_workspace_unmap(struct sr_toplevel *toplevel) {
 		return;
 	}
 
-	if (output && output->active == workspace) {
+	bool active = output && output->active == workspace;
+	if (active) {
 		output->active = NULL;
-		workspace->output = NULL;
-		sr_workspace_next(output);
-		if (!output->active && output == server->focused_output) {
-			wlr_seat_keyboard_notify_clear_focus(server->seat);
-		}
 	}
 	sr_workspace_destroy(workspace);
+	if (active) {
+		sr_workspace_previous(output);
+		if (!output->active && output == server->focused_output) {
+			wlr_seat_keyboard_notify_clear_focus(server->seat);
+			sr_cursor_refresh(&server->cursor);
+		}
+	}
 }

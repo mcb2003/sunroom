@@ -58,10 +58,9 @@ void sr_toplevel_focus(struct sr_toplevel *toplevel) {
 	 * track of this and automatically send key events to the appropriate
 	 * clients without additional work on your part.
 	 */
-	if (keyboard != NULL) {
-		wlr_seat_keyboard_notify_enter(seat, surface,
-			keyboard->keycodes, keyboard->num_keycodes, &keyboard->modifiers);
-	}
+	/* A held navigation shortcut belongs to the compositor. */
+	wlr_seat_keyboard_notify_enter(seat, surface, NULL, 0,
+		keyboard ? &keyboard->modifiers : NULL);
 }
 
 struct sr_toplevel *sr_toplevel_parent(struct sr_toplevel *toplevel) {

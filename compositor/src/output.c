@@ -69,6 +69,8 @@ static void output_destroy(struct wl_listener *listener, void *data) {
 	struct sr_workspace *workspace;
 	wl_list_for_each(workspace, &server->workspaces, link) {
 		if (workspace->output == output) {
+			wl_list_remove(&workspace->history_link);
+			wl_list_init(&workspace->history_link);
 			workspace->output = NULL;
 			wlr_scene_node_set_enabled(&workspace->tree->node, false);
 		}
@@ -107,6 +109,7 @@ void sr_output_create(struct sr_server *server, struct wlr_output *wlr_output) {
 	struct sr_output *output = calloc(1, sizeof(*output));
 	output->wlr_output = wlr_output;
 	output->server = server;
+	wl_list_init(&output->history);
 
 	/* Sets up a listener for the frame event. */
 	output->frame.notify = output_frame;

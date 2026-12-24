@@ -11,7 +11,8 @@ struct sr_server;
 struct sr_toplevel;
 
 struct sr_workspace {
-	struct wl_list link;
+	struct wl_list link; // sr_server.workspaces, in creation order
+	struct wl_list history_link; // sr_output.history, most recently visited first
 	struct sr_output *output;
 	struct wlr_scene_tree *tree;
 	struct wl_list toplevels;
@@ -22,6 +23,7 @@ void sr_workspace_destroy(struct sr_workspace *workspace);
 void sr_workspace_arrange(struct sr_workspace *workspace);
 void sr_workspace_map(struct sr_toplevel *toplevel);
 void sr_workspace_unmap(struct sr_toplevel *toplevel);
-void sr_workspace_next(struct sr_output *output);
+void sr_workspace_step(struct sr_output *output, int direction);
+void sr_workspace_previous(struct sr_output *output);
 
 #endif

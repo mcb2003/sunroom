@@ -22,6 +22,7 @@ struct sr_cursor {
 };
 
 void sr_cursor_init(struct sr_cursor *cursor, struct sr_server *server);
+void sr_cursor_refresh(struct sr_cursor *cursor);
 void sr_cursor_finish(struct sr_cursor *cursor);
 
 #endif
