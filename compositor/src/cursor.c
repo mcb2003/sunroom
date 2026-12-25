@@ -23,6 +23,8 @@
 
 enum { CURSOR_IDLE_MS = 5000 };
 
+/* Clear pointer focus as well as hiding the image so an idle pointer
+ * can't trigger hover effects. Keep its position for the next input. */
 void sr_cursor_deactivate(struct sr_cursor *cursor) {
 	if (!cursor->active) {
 		return;
@@ -37,7 +39,7 @@ void sr_cursor_deactivate(struct sr_cursor *cursor) {
 
 static int cursor_idle(void *data) {
 	struct sr_cursor *cursor = data;
-	/* A button release will start a fresh timeout. */
+	/* Don't interrupt a drag. Releasing the button starts a fresh timeout. */
 	if (!sr_pointer_buttons_held(cursor->server)) {
 		sr_cursor_deactivate(cursor);
 	}
@@ -46,17 +48,14 @@ static int cursor_idle(void *data) {
 
 static void seat_request_cursor(struct wl_listener *listener, void *data) {
 	struct sr_cursor *cursor = wl_container_of(listener, cursor, request_cursor);
-	/* This event is raised by the seat when a client provides a cursor image */
 	struct wlr_seat_pointer_request_set_cursor_event *event = data;
 	struct wlr_seat_client *focused_client =
 		cursor->server->seat->pointer_state.focused_client;
-	/* This can be sent by any client, so we check to make sure the requesting client
-	 * actually has pointer focus first. */
+	/* Any client can request a cursor image. Only the client with pointer
+	 * focus may change it, and a late request mustn't wake an idle pointer. */
 	if (cursor->active && focused_client == event->seat_client) {
-		/* Once we've vetted the client, we can tell the cursor to use the
-		 * provided surface as the cursor image. It will set the hardware cursor
-		 * on the output that it's currently on and continue to do so as the
-		 * cursor moves between outputs. */
+		/* wlroots carries the client's cursor surface between outputs
+		 * and uses a hardware cursor where possible. */
 		wlr_cursor_set_surface(cursor->wlr_cursor, event->surface,
 				event->hotspot_x, event->hotspot_y);
 	}
@@ -64,9 +63,8 @@ static void seat_request_cursor(struct wl_listener *listener, void *data) {
 
 static void seat_pointer_focus_change(struct wl_listener *listener, void *data) {
 	struct sr_cursor *cursor = wl_container_of(listener, cursor, pointer_focus_change);
-	/* This event is raised when the pointer focus is changed, including when the
-	 * client is closed. We set the cursor image to its default if target surface
-	 * is NULL */
+	/* Restore the default image when the pointer leaves a window or the
+	 * window closes. Clearing focus on idle must leave the cursor hidden. */
 	struct wlr_seat_pointer_focus_change_event *event = data;
 	if (cursor->active && event->new_surface == NULL) {
 		wlr_cursor_set_xcursor(cursor->wlr_cursor, cursor->manager, "default");
@@ -81,15 +79,12 @@ static void process_cursor_motion(struct sr_cursor *cursor, uint32_t time) {
 			cursor->wlr_cursor->x, cursor->wlr_cursor->y, &surface, &sx, &sy);
 	if (surface) {
 		/*
-		 * Send pointer enter and motion events.
-		 *
 		 * The enter event gives the surface "pointer focus", which is distinct
 		 * from keyboard focus. You get pointer focus by moving the pointer over
 		 * a window.
 		 *
-		 * Note that wlroots will avoid sending duplicate enter/motion events if
-		 * the surface has already has pointer focus or if the client is already
-		 * aware of the coordinates passed.
+		 * wlroots skips the enter event if the surface already has pointer
+		 * focus and the motion event if the client already knows the position.
 		 */
 		wlr_seat_pointer_notify_enter(seat, surface, sx, sy);
 		wlr_seat_pointer_notify_motion(seat, time, sx, sy);
@@ -115,6 +110,8 @@ void sr_cursor_refresh(struct sr_cursor *cursor) {
 	wlr_seat_pointer_notify_frame(cursor->server->seat);
 }
 
+/* Only pointing device input wakes the cursor or resets its idle timer.
+ * Keyboard input and scene changes leave the timer alone. */
 static void cursor_activity(struct sr_cursor *cursor, uint32_t time, bool moved) {
 	bool wake = !cursor->active;
 	if (wake) {
@@ -132,8 +129,7 @@ static void cursor_activity(struct sr_cursor *cursor, uint32_t time, bool moved)
 }
 
 static void cursor_motion(struct wl_listener *listener, void *data) {
-	/* This event is forwarded by the cursor when a pointer emits a _relative_
-	 * pointer motion event (i.e. a delta) */
+	/* Relative motion gives us a delta from the current position. */
 	struct sr_cursor *cursor = wl_container_of(listener, cursor, motion);
 	struct wlr_pointer_motion_event *event = data;
 	/* The cursor doesn't move unless we tell it to. The cursor automatically
@@ -162,12 +158,10 @@ static void cursor_motion_absolute(
 }
 
 static void cursor_button(struct wl_listener *listener, void *data) {
-	/* This event is forwarded by the cursor when a pointer emits a button
-	 * event. */
 	struct sr_cursor *cursor = wl_container_of(listener, cursor, button);
 	struct wlr_pointer_button_event *event = data;
 	cursor_activity(cursor, event->time_msec, false);
-	/* Notify the client with pointer focus that a button press has occurred */
+	/* Forward presses and releases. Only a press changes keyboard focus. */
 	wlr_seat_pointer_notify_button(cursor->server->seat,
 			event->time_msec, event->button, event->state);
 	if (event->state == WL_POINTER_BUTTON_STATE_PRESSED) {
@@ -192,12 +186,10 @@ static void cursor_button(struct wl_listener *listener, void *data) {
 }
 
 static void cursor_axis(struct wl_listener *listener, void *data) {
-	/* This event is forwarded by the cursor when a pointer emits an axis event,
-	 * for example when you move the scroll wheel. */
+	/* Scrolling can wake the pointer without changing its position. */
 	struct sr_cursor *cursor = wl_container_of(listener, cursor, axis);
 	struct wlr_pointer_axis_event *event = data;
 	cursor_activity(cursor, event->time_msec, false);
-	/* Notify the client with pointer focus of the axis event. */
 	wlr_seat_pointer_notify_axis(cursor->server->seat,
 			event->time_msec, event->orientation, event->delta,
 			event->delta_discrete, event->source, event->relative_direction);
@@ -209,10 +201,8 @@ static void cursor_gesture(struct wl_listener *listener, void *data) {
 }
 
 static void cursor_frame(struct wl_listener *listener, void *data) {
-	/* This event is forwarded by the cursor when a pointer emits a frame
-	 * event. Frame events are sent after regular pointer events to group
-	 * multiple events together. For instance, two axis events may happen at the
-	 * same time, in which case a frame event won't be sent in between. */
+	/* A frame groups related pointer events, such as the two axes of a
+	 * diagonal scroll. The frame itself doesn't count as input. */
 	struct sr_cursor *cursor = wl_container_of(listener, cursor, frame);
 	if (cursor->active) {
 		wlr_seat_pointer_notify_frame(cursor->server->seat);
@@ -231,11 +221,10 @@ void sr_cursor_init(struct sr_cursor *cursor, struct sr_server *server) {
 	}
 
 	/*
-	 * wlr_cursor *only* displays an image on screen. It does not move around
-	 * when the pointer moves. However, we can attach input devices to it, and
-	 * it will generate aggregate events for all of them. In these events, we
-	 * can choose how we want to process them, forwarding them to clients and
-	 * moving the cursor around. More detail on this process is described in
+	 * wlr_cursor tracks the cursor's position and image across outputs.
+	 * It collects events from all attached devices, but moving a mouse
+	 * doesn't automatically move the cursor. We decide how to update its
+	 * position and which events to forward to clients. For details, see
 	 * https://drewdevault.com/2018/07/17/Input-handling-in-wlroots.html.
 	 */
 	cursor->motion.notify = cursor_motion;

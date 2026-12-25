@@ -56,13 +56,13 @@ void sr_toplevel_focus(struct sr_toplevel *toplevel) {
 	}
 	deactivate_focused(seat);
 	struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(seat);
-	/* Move the toplevel to the front */
+	/* Raise focused dialogs, but keep the main window beneath them.
+	 * In either case, remember which window to focus when we return. */
 	if (toplevel->transient) {
 		wlr_scene_node_raise_to_top(&toplevel->scene_tree->node);
 	}
 	wl_list_remove(&toplevel->link);
 	wl_list_insert(&toplevel->workspace->toplevels, &toplevel->link);
-	/* Activate the new surface */
 	wlr_xdg_toplevel_set_activated(toplevel->xdg_toplevel, true);
 	/* A held navigation shortcut belongs to the compositor. */
 	wlr_seat_keyboard_notify_enter(seat, surface, NULL, 0,
@@ -96,6 +96,8 @@ struct sr_toplevel *sr_toplevel_at(struct sr_server *server, double lx, double l
 	}
 
 	struct sr_toplevel *toplevel = sr_toplevel_from_tree(node->parent);
+	/* During a slide, a neighbouring workspace may be visible. Only the
+	 * active workspace on this output can receive pointer input. */
 	if (!sr_toplevel_on_active_workspace(toplevel)) {
 		return NULL;
 	}
@@ -111,14 +113,12 @@ struct sr_toplevel *sr_toplevel_from_tree(struct wlr_scene_tree *tree) {
 }
 
 static void xdg_toplevel_map(struct wl_listener *listener, void *data) {
-	/* Called when the surface is mapped, or ready to display on-screen. */
 	struct sr_toplevel *toplevel = wl_container_of(listener, toplevel, map);
 
 	sr_workspace_map(toplevel);
 }
 
 static void xdg_toplevel_unmap(struct wl_listener *listener, void *data) {
-	/* Called when the surface is unmapped, and should no longer be shown. */
 	struct sr_toplevel *toplevel = wl_container_of(listener, toplevel, unmap);
 
 	sr_workspace_unmap(toplevel);
@@ -140,6 +140,8 @@ static void clip_surface(struct wlr_xdg_surface *surface, const struct wlr_box *
 	}
 }
 
+/* Keep windows and their popups within their assigned output, even
+ * while their workspace is sliding past the edge of the screen. */
 void sr_toplevel_clip(struct sr_toplevel *toplevel) {
 	struct sr_output *output = sr_toplevel_output(toplevel);
 	if (output) {
@@ -152,7 +154,8 @@ static void position_toplevel(struct sr_toplevel *toplevel) {
 	if (!output) {
 		return;
 	}
-	/* The scene tree's origin is the XDG window geometry, excluding shadows. */
+	/* Centre the window even if the client ignores the configured size.
+	 * The scene tree's origin is the XDG window geometry, excluding shadows. */
 	const struct wlr_box *geometry = &toplevel->xdg_toplevel->base->geometry;
 	wlr_scene_node_set_position(&toplevel->scene_tree->node,
 		(output->box.width - geometry->width) / 2,
@@ -187,6 +190,8 @@ void sr_toplevel_configure(struct sr_toplevel *toplevel) {
 		transient = parent != NULL;
 	}
 
+	/* Main windows are maximized by default. Transient windows choose
+	 * their own size. Either can explicitly request fullscreen. */
 	bool fullscreen = output && xdg->requested.fullscreen;
 	bool maximized = output && !transient && !fullscreen;
 	bool fill = maximized || fullscreen;
@@ -222,7 +227,6 @@ static void xdg_toplevel_set_parent(struct wl_listener *listener, void *data) {
 }
 
 static void xdg_toplevel_destroy(struct wl_listener *listener, void *data) {
-	/* Called when the xdg_toplevel is destroyed. */
 	struct sr_toplevel *toplevel = wl_container_of(listener, toplevel, destroy);
 
 	wl_list_remove(&toplevel->map.link);
@@ -249,6 +253,8 @@ static void xdg_toplevel_request_maximize(struct wl_listener *listener, void *da
 
 static void xdg_toplevel_request_fullscreen(struct wl_listener *listener, void *data) {
 	struct sr_toplevel *toplevel = wl_container_of(listener, toplevel, request_fullscreen);
+	/* A main window going fullscreen on another output takes its whole
+	 * workspace with it. */
 	if (toplevel_is_mapped(toplevel) && !toplevel->transient &&
 			toplevel_requests_fullscreen_output(toplevel)) {
 		struct sr_output *output = sr_toplevel_target_output(toplevel);
@@ -270,7 +276,6 @@ void sr_toplevel_create(struct sr_server *server, struct wlr_xdg_toplevel *xdg_t
 	toplevel->scene_tree->node.data = toplevel;
 	xdg_toplevel->base->data = toplevel->scene_tree;
 
-	/* Listen to the various events it can emit */
 	toplevel->map.notify = xdg_toplevel_map;
 	wl_signal_add(&xdg_toplevel->base->surface->events.map, &toplevel->map);
 	toplevel->unmap.notify = xdg_toplevel_unmap;

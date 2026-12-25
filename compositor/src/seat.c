@@ -30,6 +30,8 @@ void sr_seat_add_input(struct sr_server *server, struct wlr_input_device *device
 	sr_seat_update_capabilities(server);
 }
 
+/* Seat capabilities reflect the devices currently available, whether
+ * physical or virtual. An idle pointer still counts. */
 void sr_seat_update_capabilities(struct sr_server *server) {
 	uint32_t caps = 0;
 	if (sr_server_has_pointers(server)) {

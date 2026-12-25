@@ -21,7 +21,7 @@ bool sr_output_is_focused(const struct sr_output *output) {
 
 static void output_frame(struct wl_listener *listener, void *data) {
 	/* This function is called every time an output is ready to display a frame,
-	 * generally at the output's refresh rate (e.g. 60Hz). */
+	 * generally at the output's refresh rate (e.g. 60 Hz). */
 	struct sr_output *output = wl_container_of(listener, output, frame);
 	struct wlr_scene *scene = output->server->scene;
 
@@ -33,6 +33,7 @@ static void output_frame(struct wl_listener *listener, void *data) {
 	sr_workspace_frame(output, &now);
 	wlr_scene_output_commit(scene_output, NULL);
 	wlr_scene_output_send_frame_done(scene_output, &now);
+	/* A slide must keep advancing even when all the clients are idle. */
 	if (output->slide.moving) {
 		wlr_output_schedule_frame(output->wlr_output);
 	}
@@ -84,45 +85,39 @@ static void output_destroy(struct wl_listener *listener, void *data) {
 }
 
 void sr_output_create(struct sr_server *server, struct wlr_output *wlr_output) {
-	/* Configures the output created by the backend to use our allocator
-	 * and our renderer. Must be done once, before committing the output */
+	/* The backend creates the output. We need to give it our allocator
+	 * and renderer before the first commit. */
 	wlr_output_init_render(wlr_output, server->allocator, server->renderer);
 
-	/* The output may be disabled, switch it on. */
+	/* Sunroom enables each output as it connects. */
 	struct wlr_output_state state;
 	wlr_output_state_init(&state);
 	wlr_output_state_set_enabled(&state, true);
 
-	/* Some backends don't have modes. DRM+KMS does, and we need to set a mode
-	 * before we can use the output. The mode is a tuple of (width, height,
-	 * refresh rate), and each monitor supports only a specific set of modes. We
-	 * just pick the monitor's preferred mode, a more sophisticated compositor
-	 * would let the user configure it. */
+	/* Some backends don't have modes. With DRM/KMS we need to set a mode
+	 * before we can use the output. We use the monitor's preferred
+	 * combination of width, height and refresh rate. */
 	struct wlr_output_mode *mode = wlr_output_preferred_mode(wlr_output);
 	if (mode != NULL) {
 		wlr_output_state_set_mode(&state, mode);
 	}
 
-	/* Atomically applies the new output state. */
+	/* Commit the mode and enabled state atomically. */
 	wlr_output_commit_state(wlr_output, &state);
 	wlr_output_state_finish(&state);
 
-	/* Allocates and configures our state for this output */
 	struct sr_output *output = calloc(1, sizeof(*output));
 	output->wlr_output = wlr_output;
 	wlr_output->data = output;
 	output->server = server;
 	wl_list_init(&output->history);
 
-	/* Sets up a listener for the frame event. */
 	output->frame.notify = output_frame;
 	wl_signal_add(&wlr_output->events.frame, &output->frame);
 
-	/* Sets up a listener for the state request event. */
 	output->request_state.notify = output_request_state;
 	wl_signal_add(&wlr_output->events.request_state, &output->request_state);
 
-	/* Sets up a listener for the destroy event. */
 	output->destroy.notify = output_destroy;
 	wl_signal_add(&wlr_output->events.destroy, &output->destroy);
 
@@ -131,14 +126,12 @@ void sr_output_create(struct sr_server *server, struct wlr_output *wlr_output) {
 		server->focused_output = output;
 	}
 
-	/* Adds this to the output layout. The add_auto function arranges outputs
-	 * from left-to-right in the order they appear. A more sophisticated
-	 * compositor would let the user configure the arrangement of outputs in the
-	 * layout.
+	/* We let wlroots arrange outputs from left to right in the order
+	 * they appear.
 	 *
-	 * The output layout utility automatically adds a wl_output global to the
-	 * display, which Wayland clients can see to find out information about the
-	 * output (such as DPI, scale factor, manufacturer, etc).
+	 * Adding an output to the layout also exposes a wl_output global.
+	 * Clients can use it to learn the output's physical size, scale
+	 * factor and manufacturer.
 	 */
 	output->layout_change.notify = output_layout_change;
 	wl_signal_add(&server->output_layout->events.change, &output->layout_change);

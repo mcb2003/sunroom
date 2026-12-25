@@ -31,18 +31,12 @@ struct sr_keyboard {
 
 static void keyboard_handle_modifiers(
 		struct wl_listener *listener, void *data) {
-	/* This event is raised when a modifier key, such as shift or alt, is
-	 * pressed. We simply communicate this to the client. */
 	struct sr_keyboard *keyboard =
 		wl_container_of(listener, keyboard, modifiers);
-	/*
-	 * A seat can only have one keyboard, but this is a limitation of the
-	 * Wayland protocol - not wlroots. We assign all connected keyboards to the
-	 * same seat. You can swap out the underlying wlr_keyboard like this and
-	 * wlr_seat handles this transparently.
-	 */
+	/* Wayland clients see one logical keyboard per seat. We put all
+	 * keyboards on the same seat and tell wlroots which one generated
+	 * each event so it can use the right keymap and modifier state. */
 	wlr_seat_set_keyboard(keyboard->server->seat, keyboard->wlr_keyboard);
-	/* Send modifiers to the client. */
 	wlr_seat_keyboard_notify_modifiers(keyboard->server->seat,
 		&keyboard->wlr_keyboard->modifiers);
 }
@@ -81,7 +75,6 @@ static bool handle_keybinding(struct sr_server *server, uint32_t modifiers,
 
 static void keyboard_handle_key(
 		struct wl_listener *listener, void *data) {
-	/* This event is raised when a key is pressed or released. */
 	struct sr_keyboard *keyboard =
 		wl_container_of(listener, keyboard, key);
 	struct sr_server *server = keyboard->server;
@@ -152,7 +145,6 @@ void sr_keyboard_create(struct sr_server *server,
 	xkb_context_unref(context);
 	wlr_keyboard_set_repeat_info(wlr_keyboard, 25, 600);
 
-	/* Here we set up listeners for keyboard events. */
 	keyboard->modifiers.notify = keyboard_handle_modifiers;
 	wl_signal_add(&wlr_keyboard->events.modifiers, &keyboard->modifiers);
 	keyboard->key.notify = keyboard_handle_key;
@@ -161,7 +153,5 @@ void sr_keyboard_create(struct sr_server *server,
 	wl_signal_add(&device->events.destroy, &keyboard->destroy);
 
 	wlr_seat_set_keyboard(server->seat, keyboard->wlr_keyboard);
-
-	/* And add the keyboard to our list of keyboards */
 	wl_list_insert(&server->keyboards, &keyboard->link);
 }

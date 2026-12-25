@@ -19,6 +19,8 @@
 #include "slide.h"
 #include "toplevel.h"
 
+/* A client may never map its window. We can reserve a workspace during
+ * initial configuration, but only add it to the lists when a window maps. */
 struct sr_workspace *sr_workspace_create(struct sr_server *server) {
 	struct sr_workspace *workspace = calloc(1, sizeof(*workspace));
 	wl_list_init(&workspace->link);
@@ -59,6 +61,7 @@ static void remember_workspace(struct sr_workspace *workspace) {
 
 static void activate(struct sr_workspace *workspace) {
 	struct sr_output *output = workspace->output;
+	/* Dismiss menus and other popups when leaving a workspace. */
 	if (output->active && !sr_workspace_is_active(workspace)) {
 		dismiss_popups(output->active);
 	}
@@ -78,7 +81,8 @@ static void position_workspace(struct sr_workspace *workspace, int offset) {
 	}
 }
 
-/* A change to the strip invalidates its indices. Keep the focused workspace. */
+/* Changing the workspace strip invalidates its indices. Settle on the
+ * active workspace before the order changes. */
 void sr_workspace_stop_slide(struct sr_output *output) {
 	if (!output || !output->slide.moving) {
 		return;
@@ -146,6 +150,8 @@ void sr_workspace_frame(struct sr_output *output, const struct timespec *now) {
 			continue;
 		}
 		double distance = index++ - slide->position;
+		/* Two workspaces can be visible during a slide. Switch the active
+		 * workspace once the incoming one covers more than half the output. */
 		bool visible = fabs(distance) < 1;
 		if (visible) {
 			position_workspace(workspace, lround(distance * output->box.width));
@@ -155,6 +161,8 @@ void sr_workspace_frame(struct sr_output *output, const struct timespec *now) {
 			activate(workspace);
 		}
 	}
+	/* Update history only when the slide settles. Workspaces we pass
+	 * through on the way keep their previous place in the history. */
 	if (!slide->moving) {
 		remember_workspace(output->active);
 	}
@@ -215,6 +223,8 @@ static void assign_output(struct sr_workspace *workspace, struct sr_output *outp
 	sr_workspace_arrange(workspace);
 }
 
+/* Keep an active workspace in front on its new output. If the workspace
+ * had keyboard focus, transfer focus to the new output too. */
 void sr_workspace_move(struct sr_workspace *workspace, struct sr_output *output) {
 	struct sr_output *old = workspace->output;
 	sr_workspace_stop_slide(old);
@@ -234,6 +244,8 @@ void sr_workspace_move(struct sr_workspace *workspace, struct sr_output *output)
 	}
 }
 
+/* Move a disconnected output's workspaces to a surviving output. If
+ * none remain, park them until a display is connected again. */
 void sr_workspace_migrate(struct sr_server *server, struct sr_output *from,
 		struct sr_output *to) {
 	struct wl_list *source = from ? &from->history : &server->parked;
@@ -266,7 +278,9 @@ void sr_workspace_migrate(struct sr_server *server, struct sr_output *from,
 
 void sr_workspace_map(struct sr_toplevel *toplevel) {
 	struct sr_server *server = toplevel->server;
-	/* Parentage can change between the initial configure and the first buffer. */
+	/* Toplevels without a mapped parent get their own workspace. Transient
+	 * windows join their parent's workspace. Check again here because the
+	 * parent can change between the initial configure and the first buffer. */
 	struct sr_toplevel *parent = sr_toplevel_parent(toplevel);
 	toplevel->transient = parent != NULL;
 	if (parent) {
@@ -312,6 +326,7 @@ void sr_workspace_unmap(struct sr_toplevel *toplevel) {
 	wl_list_remove(&toplevel->link);
 	toplevel->workspace = NULL;
 
+	/* A dialog can keep the workspace alive after the main window closes. */
 	if (!wl_list_empty(&workspace->toplevels)) {
 		if (sr_workspace_is_focused(workspace)) {
 			sr_toplevel_focus(focused_toplevel(workspace));
@@ -326,6 +341,7 @@ void sr_workspace_unmap(struct sr_toplevel *toplevel) {
 	}
 	sr_workspace_destroy(workspace);
 	if (was_active) {
+		/* Return to the most recently visited workspace on this output. */
 		sr_workspace_previous(output);
 		if (!output->active && sr_output_is_focused(output)) {
 			sr_toplevel_clear_focus(server);

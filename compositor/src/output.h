@@ -18,9 +18,9 @@ struct sr_output {
 	struct wl_list link;
 	struct sr_server *server;
 	struct wlr_output *wlr_output;
-	struct sr_workspace *active;
-	struct wl_list history;
-	struct wlr_box box;
+	struct sr_workspace *active; // NULL on an empty output.
+	struct wl_list history; // Most recently visited workspace first.
+	struct wlr_box box; // Output bounds in layout coordinates.
 	struct sr_slide slide;
 	struct timespec last_frame;
 	struct wl_listener layout_change;

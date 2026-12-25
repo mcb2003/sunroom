@@ -14,10 +14,12 @@ struct sr_server;
 struct wlr_surface;
 struct wlr_xdg_toplevel;
 
+/* A toplevel can map and unmap repeatedly. While mapped it belongs to
+ * exactly one workspace, even when all outputs are disconnected. */
 struct sr_toplevel {
 	struct wl_list link;
 	struct sr_server *server;
-	struct sr_workspace *workspace;
+	struct sr_workspace *workspace; // May be reserved before mapping.
 	bool transient;
 	struct wlr_xdg_toplevel *xdg_toplevel;
 	struct wlr_scene_tree *scene_tree;

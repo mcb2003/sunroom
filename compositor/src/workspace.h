@@ -13,14 +13,18 @@ struct sr_server;
 struct timespec;
 struct sr_toplevel;
 
+/* Left and right follow creation order. Each output keeps a separate
+ * history so we can return to the last workspace the user visited. */
 struct sr_workspace {
-	struct wl_list link; // sr_server.workspaces, in creation order
-	struct wl_list history_link; // sr_output.history, most recently visited first
+	struct wl_list link; // sr_server.workspaces
+	struct wl_list history_link; // sr_output.history or sr_server.parked
 	struct sr_output *output;
 	struct wlr_scene_tree *tree;
-	struct wl_list toplevels;
+	struct wl_list toplevels; // The first toplevel gets focus on return.
 };
 
+/* Each output can have an active workspace. Only the active workspace
+ * on the focused output has keyboard focus. */
 static inline bool sr_workspace_is_active(const struct sr_workspace *workspace) {
 	return workspace && workspace->output && workspace->output->active == workspace;
 }

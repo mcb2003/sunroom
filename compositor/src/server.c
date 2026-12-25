@@ -62,22 +62,19 @@ int sr_server_run(const char *startup_cmd) {
 		return 1;
 	}
 
-	/* Autocreates a renderer, either Pixman, GLES2 or Vulkan for us. The user
-	 * can also specify a renderer using the WLR_RENDERER env var.
-	 * The renderer is responsible for defining the various pixel formats it
-	 * supports for shared memory, this configures that for clients. */
+	/* wlroots can choose a renderer for us. The user can also select
+	 * Pixman, GLES2 or Vulkan with the WLR_RENDERER environment variable. */
 	server.renderer = wlr_renderer_autocreate(server.backend);
 	if (server.renderer == NULL) {
 		wlr_log(WLR_ERROR, "failed to create wlr_renderer");
 		return 1;
 	}
 
+	/* Advertise the shared memory pixel formats the renderer supports. */
 	wlr_renderer_init_wl_display(server.renderer, server.wl_display);
 
-	/* Autocreates an allocator for us.
-	 * The allocator is the bridge between the renderer and the backend. It
-	 * handles the buffer creation, allowing wlroots to render onto the
-	 * screen */
+	/* The allocator bridges the renderer and the backend. It creates
+	 * buffers the renderer can draw into and the backend can display. */
 	server.allocator = wlr_allocator_autocreate(server.backend,
 		server.renderer);
 	if (server.allocator == NULL) {
@@ -105,8 +102,6 @@ int sr_server_run(const char *startup_cmd) {
 	server.output_layout = wlr_output_layout_create(server.wl_display);
 	wlr_xdg_output_manager_v1_create(server.wl_display, server.output_layout);
 
-	/* Configure a listener to be notified when new outputs are available on the
-	 * backend. */
 	wl_list_init(&server.outputs);
 	server.new_output.notify = server_new_output;
 	wl_signal_add(&server.backend->events.new_output, &server.new_output);
@@ -142,23 +137,23 @@ int sr_server_run(const char *startup_cmd) {
 
 	sr_seat_init(&server);
 
-	/* Add a Unix socket to the Wayland display. */
 	const char *socket = wl_display_add_socket_auto(server.wl_display);
 	if (!socket) {
 		wlr_backend_destroy(server.backend);
 		return 1;
 	}
 
-	/* Start the backend. This will enumerate outputs and inputs, become the DRM
-	 * master, etc */
+	/* Starting the backend enumerates outputs and input devices, so our
+	 * listeners must already be in place. On DRM this also involves
+	 * acquiring DRM master. */
 	if (!wlr_backend_start(server.backend)) {
 		wlr_backend_destroy(server.backend);
 		wl_display_destroy(server.wl_display);
 		return 1;
 	}
 
-	/* Set the WAYLAND_DISPLAY environment variable to our socket and run the
-	 * startup command if requested. */
+	/* The startup command inherits WAYLAND_DISPLAY so its clients connect
+	 * to our socket even when Sunroom is nested inside another compositor. */
 	setenv("WAYLAND_DISPLAY", socket, true);
 	if (startup_cmd) {
 		if (fork() == 0) {
@@ -173,8 +168,8 @@ int sr_server_run(const char *startup_cmd) {
 			socket);
 	wl_display_run(server.wl_display);
 
-	/* Once wl_display_run returns, we destroy all clients then shut down the
-	 * server. */
+	/* Disconnect clients while their unmap and destroy callbacks can
+	 * still use the scene and seat. */
 	wl_display_destroy_clients(server.wl_display);
 
 	wl_list_remove(&server.new_xdg_toplevel.link);

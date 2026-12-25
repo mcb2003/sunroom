@@ -18,7 +18,7 @@ struct sr_cursor {
 	struct sr_server *server;
 	struct wlr_cursor *wlr_cursor;
 	struct wlr_xcursor_manager *manager;
-	bool active;
+	bool active; // A client can hide an active pointer's image.
 	struct wl_event_source *idle_timer;
 	struct wl_listener motion;
 	struct wl_listener motion_absolute;

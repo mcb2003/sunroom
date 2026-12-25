@@ -54,7 +54,6 @@ static void xdg_popup_reposition(struct wl_listener *listener, void *data) {
 }
 
 static void xdg_popup_destroy(struct wl_listener *listener, void *data) {
-	/* Called when the xdg_popup is destroyed. */
 	struct sr_popup *popup = wl_container_of(listener, popup, destroy);
 
 	wl_list_remove(&popup->commit.link);
