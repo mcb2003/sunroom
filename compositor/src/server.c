@@ -10,12 +10,21 @@
 #include <wlr/backend.h>
 #include <wlr/render/allocator.h>
 #include <wlr/render/wlr_renderer.h>
+#include <wlr/types/wlr_alpha_modifier_v1.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_data_device.h>
+#include <wlr/types/wlr_fixes.h>
+#include <wlr/types/wlr_fractional_scale_v1.h>
 #include <wlr/types/wlr_output_layout.h>
+#include <wlr/types/wlr_presentation_time.h>
 #include <wlr/types/wlr_scene.h>
+#include <wlr/types/wlr_single_pixel_buffer_v1.h>
 #include <wlr/types/wlr_subcompositor.h>
 #include <wlr/types/wlr_viewporter.h>
+#include <wlr/types/wlr_xdg_foreign_registry.h>
+#include <wlr/types/wlr_xdg_foreign_v1.h>
+#include <wlr/types/wlr_xdg_foreign_v2.h>
+#include <wlr/types/wlr_xdg_output_v1.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/log.h>
 
@@ -78,14 +87,23 @@ int sr_server_run(const char *startup_cmd) {
 
 	/* Clients create surfaces and subsurfaces through these globals.
 	 * The seat handles clipboard selection requests. */
-	wlr_compositor_create(server.wl_display, 5, server.renderer);
+	wlr_compositor_create(server.wl_display, 6, server.renderer);
 	wlr_subcompositor_create(server.wl_display);
 	wlr_data_device_manager_create(server.wl_display);
+	wlr_fixes_create(server.wl_display, 1);
+
+	/* The scene graph applies surface state and sends scale and
+	 * presentation feedback. */
 	wlr_viewporter_create(server.wl_display);
+	wlr_single_pixel_buffer_manager_v1_create(server.wl_display);
+	wlr_alpha_modifier_v1_create(server.wl_display);
+	wlr_fractional_scale_manager_v1_create(server.wl_display, 1);
+	wlr_presentation_create(server.wl_display, server.backend, 2);
 
 	/* Creates an output layout, a wlroots utility for working with an
 	 * arrangement of screens in a physical layout. */
 	server.output_layout = wlr_output_layout_create(server.wl_display);
+	wlr_xdg_output_manager_v1_create(server.wl_display, server.output_layout);
 
 	/* Configure a listener to be notified when new outputs are available on the
 	 * backend. */
@@ -113,6 +131,14 @@ int sr_server_run(const char *startup_cmd) {
 	wl_signal_add(&server.xdg_shell->events.new_toplevel, &server.new_xdg_toplevel);
 	server.new_xdg_popup.notify = server_new_xdg_popup;
 	wl_signal_add(&server.xdg_shell->events.new_popup, &server.new_xdg_popup);
+
+	/* Share parent handles across both versions of xdg-foreign. */
+	struct wlr_xdg_foreign_registry *registry =
+		wlr_xdg_foreign_registry_create(server.wl_display);
+	if (registry) {
+		wlr_xdg_foreign_v1_create(server.wl_display, registry);
+		wlr_xdg_foreign_v2_create(server.wl_display, registry);
+	}
 
 	sr_seat_init(&server);
 

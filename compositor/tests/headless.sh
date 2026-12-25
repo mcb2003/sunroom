@@ -28,6 +28,9 @@ for attempt in $(seq 1 100); do
 done
 
 WAYLAND_DISPLAY=wayland-0 wayland-info > "$XDG_RUNTIME_DIR/globals"
-for interface in wl_compositor wl_seat wl_output xdg_wm_base; do
+for interface in wl_compositor wl_seat wl_output wl_fixes xdg_wm_base \
+    wp_viewporter wp_single_pixel_buffer_manager_v1 wp_alpha_modifier_v1 \
+    wp_fractional_scale_manager_v1 wp_presentation zxdg_output_manager_v1 \
+    zxdg_exporter_v1 zxdg_importer_v1 zxdg_exporter_v2 zxdg_importer_v2; do
     grep -F "'$interface'" "$XDG_RUNTIME_DIR/globals"
 done
