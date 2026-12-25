@@ -2,21 +2,21 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Sunroom compositor",
+      "name": "Sunward",
       "type": "cppdbg",
       "request": "launch",
-      "preLaunchTask": "Build Sunroom compositor",
-      "program": "${input:compositorPath}",
+      "preLaunchTask": "Build Sunward",
+      "program": "${input:sunwardPath}",
       "cwd": "${workspaceFolder}",
       "MIMode": "gdb"
     }
   ],
   "inputs": [
     {
-      "id": "compositorPath",
+      "id": "sunwardPath",
       "type": "command",
       "command": "cmake.getLaunchTargetPath",
-      "args": { "targetName": "sunroom-compositor" }
+      "args": { "targetName": "sunward" }
     }
   ]
 }

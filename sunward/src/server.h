@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Michael Connor Buchan <mikey@blindcomputing.org>
 
-#ifndef SUNROOM_COMPOSITOR_SERVER_H
-#define SUNROOM_COMPOSITOR_SERVER_H
+#ifndef SUNWARD_SERVER_H
+#define SUNWARD_SERVER_H
 
 #include <stdbool.h>
 #include <wayland-server-core.h>
 
 #include "cursor.h"
 
-struct sr_server {
+struct sw_server {
 	struct wl_display *wl_display;
 	struct wlr_backend *backend;
 	struct wlr_session *session;
@@ -26,7 +26,7 @@ struct sr_server {
 
 	struct wlr_output_layout *output_layout;
 	struct wl_list outputs;
-	struct sr_output *focused_output;
+	struct sw_output *focused_output;
 	struct wl_listener new_output;
 
 	struct wlr_seat *seat;
@@ -34,17 +34,17 @@ struct sr_server {
 	struct wl_listener request_set_selection;
 	struct wl_list keyboards;
 	struct wl_list pointers;
-	struct sr_cursor cursor;
+	struct sw_cursor cursor;
 };
 
-static inline bool sr_server_has_pointers(const struct sr_server *server) {
+static inline bool sw_server_has_pointers(const struct sw_server *server) {
 	return !wl_list_empty(&server->pointers);
 }
 
-static inline bool sr_server_has_keyboards(const struct sr_server *server) {
+static inline bool sw_server_has_keyboards(const struct sw_server *server) {
 	return !wl_list_empty(&server->keyboards);
 }
 
-int sr_server_run(const char *startup_cmd);
+int sw_server_run(const char *startup_cmd);
 
 #endif

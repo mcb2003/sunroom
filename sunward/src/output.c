@@ -15,14 +15,14 @@
 #include "server.h"
 #include "workspace.h"
 
-bool sr_output_is_focused(const struct sr_output *output) {
+bool sw_output_is_focused(const struct sw_output *output) {
 	return output && output->server->focused_output == output;
 }
 
 static void output_frame(struct wl_listener *listener, void *data) {
 	/* This function is called every time an output is ready to display a frame,
 	 * generally at the output's refresh rate (e.g. 60 Hz). */
-	struct sr_output *output = wl_container_of(listener, output, frame);
+	struct sw_output *output = wl_container_of(listener, output, frame);
 	struct wlr_scene *scene = output->server->scene;
 
 	struct wlr_scene_output *scene_output = wlr_scene_get_scene_output(
@@ -30,7 +30,7 @@ static void output_frame(struct wl_listener *listener, void *data) {
 
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
-	sr_workspace_frame(output, &now);
+	sw_workspace_frame(output, &now);
 	wlr_scene_output_commit(scene_output, NULL);
 	wlr_scene_output_send_frame_done(scene_output, &now);
 	/* A slide must keep advancing even when all the clients are idle. */
@@ -43,30 +43,30 @@ static void output_request_state(struct wl_listener *listener, void *data) {
 	/* This function is called when the backend requests a new state for
 	 * the output. For example, Wayland and X11 backends request a new mode
 	 * when the output window is resized. */
-	struct sr_output *output = wl_container_of(listener, output, request_state);
+	struct sw_output *output = wl_container_of(listener, output, request_state);
 	const struct wlr_output_event_request_state *event = data;
 	wlr_output_commit_state(output->wlr_output, event->state);
 }
 
 static void output_layout_change(struct wl_listener *listener, void *data) {
-	struct sr_output *output = wl_container_of(listener, output, layout_change);
+	struct sw_output *output = wl_container_of(listener, output, layout_change);
 	struct wlr_box box;
 	wlr_output_layout_get_box(output->server->output_layout, output->wlr_output, &box);
 	if (wlr_box_equal(&box, &output->box)) {
 		return;
 	}
-	sr_workspace_stop_slide(output);
+	sw_workspace_stop_slide(output);
 	output->box = box;
-	struct sr_workspace *workspace;
+	struct sw_workspace *workspace;
 	wl_list_for_each(workspace, &output->server->workspaces, link) {
 		if (workspace->output == output) {
-			sr_workspace_arrange(workspace);
+			sw_workspace_arrange(workspace);
 		}
 	}
 }
 
 static void output_destroy(struct wl_listener *listener, void *data) {
-	struct sr_output *output = wl_container_of(listener, output, destroy);
+	struct sw_output *output = wl_container_of(listener, output, destroy);
 
 	wl_list_remove(&output->layout_change.link);
 	wl_list_remove(&output->frame.link);
@@ -75,21 +75,21 @@ static void output_destroy(struct wl_listener *listener, void *data) {
 	wl_list_remove(&output->link);
 	output->wlr_output->data = NULL;
 
-	struct sr_server *server = output->server;
-	if (sr_output_is_focused(output)) {
+	struct sw_server *server = output->server;
+	if (sw_output_is_focused(output)) {
 		server->focused_output = wl_list_empty(&server->outputs) ? NULL :
 			wl_container_of(server->outputs.next, output, link);
 	}
-	sr_workspace_migrate(server, output, server->focused_output);
+	sw_workspace_migrate(server, output, server->focused_output);
 	free(output);
 }
 
-void sr_output_create(struct sr_server *server, struct wlr_output *wlr_output) {
+void sw_output_create(struct sw_server *server, struct wlr_output *wlr_output) {
 	/* The backend creates the output. We need to give it our allocator
 	 * and renderer before the first commit. */
 	wlr_output_init_render(wlr_output, server->allocator, server->renderer);
 
-	/* Sunroom enables each output as it connects. */
+	/* Sunward enables each output as it connects. */
 	struct wlr_output_state state;
 	wlr_output_state_init(&state);
 	wlr_output_state_set_enabled(&state, true);
@@ -106,7 +106,7 @@ void sr_output_create(struct sr_server *server, struct wlr_output *wlr_output) {
 	wlr_output_commit_state(wlr_output, &state);
 	wlr_output_state_finish(&state);
 
-	struct sr_output *output = calloc(1, sizeof(*output));
+	struct sw_output *output = calloc(1, sizeof(*output));
 	output->wlr_output = wlr_output;
 	wlr_output->data = output;
 	output->server = server;
@@ -140,6 +140,6 @@ void sr_output_create(struct sr_server *server, struct wlr_output *wlr_output) {
 	struct wlr_scene_output *scene_output = wlr_scene_output_create(server->scene, wlr_output);
 	wlr_scene_output_layout_add_output(server->scene_layout, l_output, scene_output);
 	if (!wl_list_empty(&server->parked)) {
-		sr_workspace_migrate(server, NULL, output);
+		sw_workspace_migrate(server, NULL, output);
 	}
 }

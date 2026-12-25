@@ -45,21 +45,21 @@
             postInstall = ''
               substituteInPlace "$out/share/wayland-sessions/sunroom.desktop" \
                 --replace-fail 'uwsm' '${pkgs.lib.getExe pkgs.uwsm}' \
-                --replace-fail 'sunroom-compositor' "$out/bin/sunroom-compositor"
+                --replace-fail 'sunward' "$out/bin/sunward"
             '';
             passthru.providedSessions = [ "sunroom" ];
 
             meta = {
-              description = "Sunroom Wayland compositor";
+              description = "Sunroom desktop with the Sunward Wayland compositor";
               license = pkgs.lib.licenses.gpl3Only;
-              mainProgram = "sunroom-compositor";
+              mainProgram = "sunward";
             };
           };
         }
       );
 
       checks = forLinux (system: {
-        compositor = self.packages.${system}.default;
+        sunward = self.packages.${system}.default;
       });
 
       devShells = forLinux (system: {

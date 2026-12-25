@@ -13,16 +13,16 @@
 #include "seat.h"
 #include "server.h"
 
-struct sr_pointer {
+struct sw_pointer {
 	struct wl_list link;
-	struct sr_server *server;
+	struct sw_server *server;
 	struct wlr_pointer *wlr_pointer;
 	struct wl_listener destroy;
 };
 
-bool sr_pointer_buttons_held(struct sr_server *server) {
+bool sw_pointer_buttons_held(struct sw_server *server) {
 	/* The seat can forget held buttons when pointer focus changes. */
-	struct sr_pointer *pointer;
+	struct sw_pointer *pointer;
 	wl_list_for_each(pointer, &server->pointers, link) {
 		if (pointer->wlr_pointer->button_count > 0) {
 			return true;
@@ -32,19 +32,19 @@ bool sr_pointer_buttons_held(struct sr_server *server) {
 }
 
 static void pointer_handle_destroy(struct wl_listener *listener, void *data) {
-	struct sr_pointer *pointer = wl_container_of(listener, pointer, destroy);
+	struct sw_pointer *pointer = wl_container_of(listener, pointer, destroy);
 	/* wlr_cursor detaches the device automatically. */
 	wl_list_remove(&pointer->destroy.link);
 	wl_list_remove(&pointer->link);
-	if (!sr_server_has_pointers(pointer->server)) {
-		sr_cursor_deactivate(&pointer->server->cursor);
+	if (!sw_server_has_pointers(pointer->server)) {
+		sw_cursor_deactivate(&pointer->server->cursor);
 	}
-	sr_seat_update_capabilities(pointer->server);
+	sw_seat_update_capabilities(pointer->server);
 	free(pointer);
 }
 
-void sr_pointer_create(struct sr_server *server, struct wlr_input_device *device) {
-	struct sr_pointer *pointer = calloc(1, sizeof(*pointer));
+void sw_pointer_create(struct sw_server *server, struct wlr_input_device *device) {
+	struct sw_pointer *pointer = calloc(1, sizeof(*pointer));
 	if (!pointer) {
 		return;
 	}

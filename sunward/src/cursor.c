@@ -25,7 +25,7 @@ enum { CURSOR_IDLE_MS = 5000 };
 
 /* Clear pointer focus as well as hiding the image so an idle pointer
  * can't trigger hover effects. Keep its position for the next input. */
-void sr_cursor_deactivate(struct sr_cursor *cursor) {
+void sw_cursor_deactivate(struct sw_cursor *cursor) {
 	if (!cursor->active) {
 		return;
 	}
@@ -38,16 +38,16 @@ void sr_cursor_deactivate(struct sr_cursor *cursor) {
 }
 
 static int cursor_idle(void *data) {
-	struct sr_cursor *cursor = data;
+	struct sw_cursor *cursor = data;
 	/* Don't interrupt a drag. Releasing the button starts a fresh timeout. */
-	if (!sr_pointer_buttons_held(cursor->server)) {
-		sr_cursor_deactivate(cursor);
+	if (!sw_pointer_buttons_held(cursor->server)) {
+		sw_cursor_deactivate(cursor);
 	}
 	return 0;
 }
 
 static void seat_request_cursor(struct wl_listener *listener, void *data) {
-	struct sr_cursor *cursor = wl_container_of(listener, cursor, request_cursor);
+	struct sw_cursor *cursor = wl_container_of(listener, cursor, request_cursor);
 	struct wlr_seat_pointer_request_set_cursor_event *event = data;
 	struct wlr_seat_client *focused_client =
 		cursor->server->seat->pointer_state.focused_client;
@@ -62,7 +62,7 @@ static void seat_request_cursor(struct wl_listener *listener, void *data) {
 }
 
 static void seat_pointer_focus_change(struct wl_listener *listener, void *data) {
-	struct sr_cursor *cursor = wl_container_of(listener, cursor, pointer_focus_change);
+	struct sw_cursor *cursor = wl_container_of(listener, cursor, pointer_focus_change);
 	/* Restore the default image when the pointer leaves a window or the
 	 * window closes. Clearing focus on idle must leave the cursor hidden. */
 	struct wlr_seat_pointer_focus_change_event *event = data;
@@ -71,11 +71,11 @@ static void seat_pointer_focus_change(struct wl_listener *listener, void *data) 
 	}
 }
 
-static void process_cursor_motion(struct sr_cursor *cursor, uint32_t time) {
+static void process_cursor_motion(struct sw_cursor *cursor, uint32_t time) {
 	double sx, sy;
 	struct wlr_seat *seat = cursor->server->seat;
 	struct wlr_surface *surface = NULL;
-	sr_toplevel_at(cursor->server,
+	sw_toplevel_at(cursor->server,
 			cursor->wlr_cursor->x, cursor->wlr_cursor->y, &surface, &sx, &sy);
 	if (surface) {
 		/*
@@ -101,7 +101,7 @@ static uint32_t now_msec(void) {
 	return now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
-void sr_cursor_refresh(struct sr_cursor *cursor) {
+void sw_cursor_refresh(struct sw_cursor *cursor) {
 	/* A workspace switch changes what is under a stationary pointer. */
 	if (!cursor->active) {
 		return;
@@ -112,7 +112,7 @@ void sr_cursor_refresh(struct sr_cursor *cursor) {
 
 /* Only pointing device input wakes the cursor or resets its idle timer.
  * Keyboard input and scene changes leave the timer alone. */
-static void cursor_activity(struct sr_cursor *cursor, uint32_t time, bool moved) {
+static void cursor_activity(struct sw_cursor *cursor, uint32_t time, bool moved) {
 	bool wake = !cursor->active;
 	if (wake) {
 		cursor->active = true;
@@ -130,7 +130,7 @@ static void cursor_activity(struct sr_cursor *cursor, uint32_t time, bool moved)
 
 static void cursor_motion(struct wl_listener *listener, void *data) {
 	/* Relative motion gives us a delta from the current position. */
-	struct sr_cursor *cursor = wl_container_of(listener, cursor, motion);
+	struct sw_cursor *cursor = wl_container_of(listener, cursor, motion);
 	struct wlr_pointer_motion_event *event = data;
 	/* The cursor doesn't move unless we tell it to. The cursor automatically
 	 * handles constraining the motion to the output layout, as well as any
@@ -150,7 +150,7 @@ static void cursor_motion_absolute(
 	 * move the mouse over the window. You could enter the window from any edge,
 	 * so we have to warp the mouse there. There is also some hardware which
 	 * emits these events. */
-	struct sr_cursor *cursor = wl_container_of(listener, cursor, motion_absolute);
+	struct sw_cursor *cursor = wl_container_of(listener, cursor, motion_absolute);
 	struct wlr_pointer_motion_absolute_event *event = data;
 	wlr_cursor_warp_absolute(cursor->wlr_cursor, &event->pointer->base, event->x,
 		event->y);
@@ -158,7 +158,7 @@ static void cursor_motion_absolute(
 }
 
 static void cursor_button(struct wl_listener *listener, void *data) {
-	struct sr_cursor *cursor = wl_container_of(listener, cursor, button);
+	struct sw_cursor *cursor = wl_container_of(listener, cursor, button);
 	struct wlr_pointer_button_event *event = data;
 	cursor_activity(cursor, event->time_msec, false);
 	/* Forward presses and releases. Only a press changes keyboard focus. */
@@ -167,19 +167,19 @@ static void cursor_button(struct wl_listener *listener, void *data) {
 	if (event->state == WL_POINTER_BUTTON_STATE_PRESSED) {
 		double sx, sy;
 		struct wlr_surface *surface = NULL;
-		struct sr_toplevel *toplevel = sr_toplevel_at(cursor->server,
+		struct sw_toplevel *toplevel = sw_toplevel_at(cursor->server,
 				cursor->wlr_cursor->x, cursor->wlr_cursor->y, &surface, &sx, &sy);
 		if (toplevel) {
-			sr_toplevel_focus(toplevel);
+			sw_toplevel_focus(toplevel);
 		} else {
 			/* A click on an empty display selects it for the next launch. */
-			struct sr_server *server = cursor->server;
+			struct sw_server *server = cursor->server;
 			struct wlr_output *wlr_output = wlr_output_layout_output_at(
 				server->output_layout, cursor->wlr_cursor->x, cursor->wlr_cursor->y);
-			struct sr_output *output = wlr_output ? wlr_output->data : NULL;
+			struct sw_output *output = wlr_output ? wlr_output->data : NULL;
 			if (output && !output->active) {
 				server->focused_output = output;
-				sr_toplevel_clear_focus(server);
+				sw_toplevel_clear_focus(server);
 			}
 		}
 	}
@@ -187,7 +187,7 @@ static void cursor_button(struct wl_listener *listener, void *data) {
 
 static void cursor_axis(struct wl_listener *listener, void *data) {
 	/* Scrolling can wake the pointer without changing its position. */
-	struct sr_cursor *cursor = wl_container_of(listener, cursor, axis);
+	struct sw_cursor *cursor = wl_container_of(listener, cursor, axis);
 	struct wlr_pointer_axis_event *event = data;
 	cursor_activity(cursor, event->time_msec, false);
 	wlr_seat_pointer_notify_axis(cursor->server->seat,
@@ -196,20 +196,20 @@ static void cursor_axis(struct wl_listener *listener, void *data) {
 }
 
 static void cursor_gesture(struct wl_listener *listener, void *data) {
-	struct sr_cursor_gesture *gesture = wl_container_of(listener, gesture, activity);
+	struct sw_cursor_gesture *gesture = wl_container_of(listener, gesture, activity);
 	cursor_activity(gesture->cursor, now_msec(), false);
 }
 
 static void cursor_frame(struct wl_listener *listener, void *data) {
 	/* A frame groups related pointer events, such as the two axes of a
 	 * diagonal scroll. The frame itself doesn't count as input. */
-	struct sr_cursor *cursor = wl_container_of(listener, cursor, frame);
+	struct sw_cursor *cursor = wl_container_of(listener, cursor, frame);
 	if (cursor->active) {
 		wlr_seat_pointer_notify_frame(cursor->server->seat);
 	}
 }
 
-void sr_cursor_init(struct sr_cursor *cursor, struct sr_server *server) {
+void sw_cursor_init(struct sw_cursor *cursor, struct sw_server *server) {
 	cursor->server = server;
 	cursor->wlr_cursor = wlr_cursor_create();
 	wlr_cursor_attach_output_layout(cursor->wlr_cursor, server->output_layout);
@@ -262,8 +262,8 @@ void sr_cursor_init(struct sr_cursor *cursor, struct sr_server *server) {
 			&cursor->pointer_focus_change);
 }
 
-void sr_cursor_finish(struct sr_cursor *cursor) {
-	sr_cursor_deactivate(cursor);
+void sw_cursor_finish(struct sw_cursor *cursor) {
+	sw_cursor_deactivate(cursor);
 	if (cursor->idle_timer) {
 		wl_event_source_remove(cursor->idle_timer);
 	}

@@ -2,11 +2,11 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Build Sunroom compositor",
+      "label": "Build Sunward",
       "type": "cmake",
       "command": "build",
       "preset": "${command:cmake.activeBuildPresetName}",
-      "targets": ["sunroom-compositor"],
+      "targets": ["sunward"],
       "group": { "kind": "build", "isDefault": true },
       "problemMatcher": "$gcc"
     },

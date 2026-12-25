@@ -13,7 +13,7 @@
 #include "output.h"
 #include "toplevel.h"
 
-struct sr_popup {
+struct sw_popup {
 	struct wlr_xdg_popup *xdg_popup;
 	struct wl_listener commit;
 	struct wl_listener reposition;
@@ -21,8 +21,8 @@ struct sr_popup {
 };
 
 static void constrain_popup(struct wlr_xdg_popup *popup) {
-	struct sr_toplevel *root = sr_toplevel_from_tree(popup->base->data);
-	struct sr_output *output = sr_toplevel_output(root);
+	struct sw_toplevel *root = sw_toplevel_from_tree(popup->base->data);
+	struct sw_output *output = sw_toplevel_output(root);
 	if (!output) {
 		wlr_xdg_surface_schedule_configure(popup->base);
 		return;
@@ -38,23 +38,23 @@ static void constrain_popup(struct wlr_xdg_popup *popup) {
 }
 
 static void xdg_popup_commit(struct wl_listener *listener, void *data) {
-	struct sr_popup *popup = wl_container_of(listener, popup, commit);
+	struct sw_popup *popup = wl_container_of(listener, popup, commit);
 	struct wlr_xdg_surface *base = popup->xdg_popup->base;
 	if (base->initial_commit) {
 		constrain_popup(popup->xdg_popup);
 	} else if (base->surface->mapped) {
 		/* Positioners can disallow adjustments or request oversized popups. */
-		sr_toplevel_clip(sr_toplevel_from_tree(base->data));
+		sw_toplevel_clip(sw_toplevel_from_tree(base->data));
 	}
 }
 
 static void xdg_popup_reposition(struct wl_listener *listener, void *data) {
-	struct sr_popup *popup = wl_container_of(listener, popup, reposition);
+	struct sw_popup *popup = wl_container_of(listener, popup, reposition);
 	constrain_popup(popup->xdg_popup);
 }
 
 static void xdg_popup_destroy(struct wl_listener *listener, void *data) {
-	struct sr_popup *popup = wl_container_of(listener, popup, destroy);
+	struct sw_popup *popup = wl_container_of(listener, popup, destroy);
 
 	wl_list_remove(&popup->commit.link);
 	wl_list_remove(&popup->reposition.link);
@@ -63,7 +63,7 @@ static void xdg_popup_destroy(struct wl_listener *listener, void *data) {
 	free(popup);
 }
 
-void sr_popup_create(struct wlr_xdg_popup *xdg_popup) {
+void sw_popup_create(struct wlr_xdg_popup *xdg_popup) {
 	if (!xdg_popup->parent) {
 		return;
 	}
@@ -72,7 +72,7 @@ void sr_popup_create(struct wlr_xdg_popup *xdg_popup) {
 		return;
 	}
 
-	struct sr_popup *popup = calloc(1, sizeof(*popup));
+	struct sw_popup *popup = calloc(1, sizeof(*popup));
 	popup->xdg_popup = xdg_popup;
 
 	/* We must add xdg popups to the scene graph so they get rendered. The

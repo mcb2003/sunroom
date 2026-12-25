@@ -1,6 +1,7 @@
 # Sunroom
 
 Sunroom is an experimental Wayland desktop for Linux on the big screen.
+[Sunward](sunward/) is its Wayland compositor.
 
 ## Build and run with Nix
 
@@ -9,7 +10,7 @@ Replace `foot` with a Wayland terminal installed on your system.
 
 ```sh
 nix build
-./result/bin/sunroom-compositor -s 'foot'
+./result/bin/sunward -s 'foot'
 ```
 
 ## Wayland login session
@@ -22,20 +23,18 @@ UWSM and its systemd user units alongside Sunroom. On NixOS, enable
 
 To start an application only when logging into Sunroom, add
 `OnlyShowIn=X-Sunroom;` to its entry in `~/.config/autostart/`. Running
-`sunroom-compositor` directly leaves the surrounding desktop session alone.
+`sunward` directly leaves the surrounding desktop session alone.
 To omit the login entry, configure with `-DSUNROOM_INSTALL_SESSION=OFF`.
 
 ## Development
 
-Enter the build environment with `nix develop`. For a manual build, install a
-C11 compiler with GNU extensions, CMake 4.3 or newer, Ninja, pkg-config and
-the development files for wlroots 0.20, Wayland, wayland-protocols 1.47 or
-newer, Pixman and libxkbcommon. The headless test uses `wayland-info` from
-`wayland-utils` and skips itself if the tool is unavailable.
+Enter the build environment with `nix develop`. See the
+[Sunward build instructions](sunward/README.md#build) for manual dependencies
+and a standalone build.
 
 ```sh
 cmake --workflow --preset dev
-./build/dev/compositor/sunroom-compositor -s 'foot'
+./build/dev/sunward/sunward -s 'foot'
 ```
 
 The `dev` workflow configures, builds and tests with optimizations and debug
@@ -56,13 +55,10 @@ cmake --install build/release --prefix "$HOME/.local"
 Open the repository root with the development environment active
 (`nix develop -c code .` on Nix). Install the recommended extensions and
 select **Development** when CMake Tools asks for a configure preset.
-**Run Build Task** builds the compositor, **Run Test Task** builds and runs
-the tests, and **F5** launches the compositor under GDB.
+**Run Build Task** builds Sunward, **Run Test Task** builds and runs
+the tests, and **F5** launches Sunward under GDB.
 
 ## License
 
 Sunroom is licensed under the [GNU General Public License, version 3 only](LICENSE)
 (`GPL-3.0-only`). All contributions to Sunroom use this license.
-
-The starting point for the compositor is [TinyWL from wlroots 0.20.3](https://gitlab.freedesktop.org/wlroots/wlroots/-/tree/0.20.3/tinywl).
-The original TinyWL source is available under its upstream [CC0 dedication](LICENSES/CC0-1.0.txt).

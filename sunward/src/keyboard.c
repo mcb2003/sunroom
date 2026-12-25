@@ -19,9 +19,9 @@
 #include "server.h"
 #include "workspace.h"
 
-struct sr_keyboard {
+struct sw_keyboard {
 	struct wl_list link;
-	struct sr_server *server;
+	struct sw_server *server;
 	struct wlr_keyboard *wlr_keyboard;
 	uint32_t handled[WLR_KEYBOARD_KEYS_CAP];
 	size_t num_handled;
@@ -33,7 +33,7 @@ struct sr_keyboard {
 
 static void keyboard_handle_modifiers(
 		struct wl_listener *listener, void *data) {
-	struct sr_keyboard *keyboard =
+	struct sw_keyboard *keyboard =
 		wl_container_of(listener, keyboard, modifiers);
 	/* Wayland clients see one logical keyboard per seat. We put all
 	 * keyboards on the same seat and tell wlroots which one generated
@@ -43,7 +43,7 @@ static void keyboard_handle_modifiers(
 		&keyboard->wlr_keyboard->modifiers);
 }
 
-static bool handle_keybinding(struct sr_server *server, uint32_t modifiers,
+static bool handle_keybinding(struct sw_server *server, uint32_t modifiers,
 		xkb_keysym_t sym) {
 	/* XKB maps Ctrl+Alt+F1 through F12 to VT switches. Nested and
 	 * headless backends have no session, so pass these keys through. */
@@ -59,13 +59,13 @@ static bool handle_keybinding(struct sr_server *server, uint32_t modifiers,
 		switch (sym) {
 		case XKB_KEY_q:
 		case XKB_KEY_Q:
-			sr_workspace_close(server->focused_output);
+			sw_workspace_close(server->focused_output);
 			return true;
 		case XKB_KEY_Left:
-			sr_workspace_step(server->focused_output, -1);
+			sw_workspace_step(server->focused_output, -1);
 			return true;
 		case XKB_KEY_Right:
-			sr_workspace_step(server->focused_output, 1);
+			sw_workspace_step(server->focused_output, 1);
 			return true;
 		}
 	}
@@ -75,10 +75,10 @@ static bool handle_keybinding(struct sr_server *server, uint32_t modifiers,
 			wl_display_terminate(server->wl_display);
 			return true;
 		case XKB_KEY_F4:
-			sr_workspace_close_focused(server->focused_output);
+			sw_workspace_close_focused(server->focused_output);
 			return true;
 		case XKB_KEY_Tab:
-			sr_workspace_previous(server->focused_output);
+			sw_workspace_previous(server->focused_output);
 			return true;
 		}
 	}
@@ -87,9 +87,9 @@ static bool handle_keybinding(struct sr_server *server, uint32_t modifiers,
 
 static void keyboard_handle_key(
 		struct wl_listener *listener, void *data) {
-	struct sr_keyboard *keyboard =
+	struct sw_keyboard *keyboard =
 		wl_container_of(listener, keyboard, key);
-	struct sr_server *server = keyboard->server;
+	struct sw_server *server = keyboard->server;
 	struct wlr_keyboard_key_event *event = data;
 	struct wlr_seat *seat = server->seat;
 
@@ -122,27 +122,27 @@ static void keyboard_handle_key(
 }
 
 static void keyboard_handle_destroy(struct wl_listener *listener, void *data) {
-	struct sr_keyboard *keyboard =
+	struct sw_keyboard *keyboard =
 		wl_container_of(listener, keyboard, destroy);
-	struct sr_server *server = keyboard->server;
+	struct sw_server *server = keyboard->server;
 	wl_list_remove(&keyboard->modifiers.link);
 	wl_list_remove(&keyboard->key.link);
 	wl_list_remove(&keyboard->destroy.link);
 	wl_list_remove(&keyboard->link);
 	if (wlr_seat_get_keyboard(server->seat) == keyboard->wlr_keyboard &&
-			sr_server_has_keyboards(server)) {
-		struct sr_keyboard *next = wl_container_of(server->keyboards.next, next, link);
+			sw_server_has_keyboards(server)) {
+		struct sw_keyboard *next = wl_container_of(server->keyboards.next, next, link);
 		wlr_seat_set_keyboard(server->seat, next->wlr_keyboard);
 	}
-	sr_seat_update_capabilities(server);
+	sw_seat_update_capabilities(server);
 	free(keyboard);
 }
 
-void sr_keyboard_create(struct sr_server *server,
+void sw_keyboard_create(struct sw_server *server,
 		struct wlr_input_device *device) {
 	struct wlr_keyboard *wlr_keyboard = wlr_keyboard_from_input_device(device);
 
-	struct sr_keyboard *keyboard = calloc(1, sizeof(*keyboard));
+	struct sw_keyboard *keyboard = calloc(1, sizeof(*keyboard));
 	keyboard->server = server;
 	keyboard->wlr_keyboard = wlr_keyboard;
 

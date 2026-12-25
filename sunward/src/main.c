@@ -27,5 +27,5 @@ int main(int argc, char *argv[]) {
 		return 0;
 	}
 
-	return sr_server_run(startup_cmd);
+	return sw_server_run(startup_cmd);
 }

@@ -5,7 +5,7 @@
 
 #include <math.h>
 
-void sr_slide_step(struct sr_slide *slide, int active, int count, int direction) {
+void sw_slide_step(struct sw_slide *slide, int active, int count, int direction) {
 	if (!slide->moving) {
 		slide->position = active;
 		slide->target = active;
@@ -22,7 +22,7 @@ void sr_slide_step(struct sr_slide *slide, int active, int count, int direction)
 	}
 }
 
-void sr_slide_advance(struct sr_slide *slide, double seconds) {
+void sw_slide_advance(struct sw_slide *slide, double seconds) {
 	/* Exact critically damped spring solution for this frame interval.
 	 * One screen settles to within 0.2% in about 230 ms. */
 	const double omega = 36;

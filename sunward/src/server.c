@@ -56,21 +56,21 @@ static void run_startup_command(const char *command) {
 }
 
 static void server_new_output(struct wl_listener *listener, void *data) {
-	struct sr_server *server = wl_container_of(listener, server, new_output);
-	sr_output_create(server, data);
+	struct sw_server *server = wl_container_of(listener, server, new_output);
+	sw_output_create(server, data);
 }
 
 static void server_new_xdg_toplevel(struct wl_listener *listener, void *data) {
-	struct sr_server *server = wl_container_of(listener, server, new_xdg_toplevel);
-	sr_toplevel_create(server, data);
+	struct sw_server *server = wl_container_of(listener, server, new_xdg_toplevel);
+	sw_toplevel_create(server, data);
 }
 
 static void server_new_xdg_popup(struct wl_listener *listener, void *data) {
-	sr_popup_create(data);
+	sw_popup_create(data);
 }
 
-int sr_server_run(const char *startup_cmd) {
-	struct sr_server server = {0};
+int sw_server_run(const char *startup_cmd) {
+	struct sw_server server = {0};
 	/* The Wayland display is managed by libwayland. It handles accepting
 	 * clients from the Unix socket, managing Wayland globals, and so on. */
 	server.wl_display = wl_display_create();
@@ -158,7 +158,7 @@ int sr_server_run(const char *startup_cmd) {
 		wlr_xdg_foreign_v2_create(server.wl_display, registry);
 	}
 
-	sr_seat_init(&server);
+	sw_seat_init(&server);
 
 	const char *socket = wl_display_add_socket_auto(server.wl_display);
 	if (!socket) {
@@ -176,7 +176,7 @@ int sr_server_run(const char *startup_cmd) {
 	}
 
 	/* The startup command inherits WAYLAND_DISPLAY so its clients connect
-	 * to our socket even when Sunroom is nested inside another compositor. */
+	 * to our socket even when Sunward is nested inside another compositor. */
 	setenv("WAYLAND_DISPLAY", socket, true);
 	if (startup_cmd) {
 		run_startup_command(startup_cmd);
@@ -196,7 +196,7 @@ int sr_server_run(const char *startup_cmd) {
 	wl_list_remove(&server.new_xdg_toplevel.link);
 	wl_list_remove(&server.new_xdg_popup.link);
 	wl_list_remove(&server.new_output.link);
-	sr_seat_finish(&server);
+	sw_seat_finish(&server);
 
 	wlr_scene_node_destroy(&server.scene->tree.node);
 	wlr_allocator_destroy(server.allocator);

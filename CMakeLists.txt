@@ -17,12 +17,12 @@ project(Sunroom
 include(GNUInstallDirs)
 include(CTest)
 
-option(SUNROOM_BUILD_COMPOSITOR "Build the Wayland compositor" ON)
-if(SUNROOM_BUILD_COMPOSITOR)
-    add_subdirectory(compositor)
+option(SUNROOM_BUILD_SUNWARD "Build the Sunward Wayland compositor" ON)
+if(SUNROOM_BUILD_SUNWARD)
+    add_subdirectory(sunward)
 endif()
 
-option(SUNROOM_INSTALL_SESSION "Install the UWSM Wayland login session" ${SUNROOM_BUILD_COMPOSITOR})
+option(SUNROOM_INSTALL_SESSION "Install the UWSM Wayland login session" ${SUNROOM_BUILD_SUNWARD})
 if(SUNROOM_INSTALL_SESSION)
     add_subdirectory(session)
 endif()
