@@ -3,9 +3,11 @@
 
 #include "server.h"
 
+#include <signal.h>
+#include <spawn.h>
 #include <stdbool.h>
 #include <stdlib.h>
-#include <unistd.h>
+#include <string.h>
 #include <wayland-server-core.h>
 #include <wlr/backend.h>
 #include <wlr/render/allocator.h>
@@ -32,6 +34,26 @@
 #include "popup.h"
 #include "seat.h"
 #include "toplevel.h"
+
+extern char **environ;
+
+static void run_startup_command(const char *command) {
+	/* The startup command is our only child and its exit status doesn't
+	 * control the session. Let Linux reap it automatically. */
+	struct sigaction action = { .sa_handler = SIG_DFL, .sa_flags = SA_NOCLDWAIT };
+	sigemptyset(&action.sa_mask);
+	if (sigaction(SIGCHLD, &action, NULL) < 0) {
+		wlr_log_errno(WLR_ERROR, "Failed to set up startup command reaping");
+		return;
+	}
+
+	char *argv[] = { "/bin/sh", "-c", (char *)command, NULL };
+	pid_t pid;
+	int error = posix_spawn(&pid, argv[0], NULL, NULL, argv, environ);
+	if (error != 0) {
+		wlr_log(WLR_ERROR, "Failed to start /bin/sh: %s", strerror(error));
+	}
+}
 
 static void server_new_output(struct wl_listener *listener, void *data) {
 	struct sr_server *server = wl_container_of(listener, server, new_output);
@@ -157,9 +179,7 @@ int sr_server_run(const char *startup_cmd) {
 	 * to our socket even when Sunroom is nested inside another compositor. */
 	setenv("WAYLAND_DISPLAY", socket, true);
 	if (startup_cmd) {
-		if (fork() == 0) {
-			execl("/bin/sh", "/bin/sh", "-c", startup_cmd, (void *)NULL);
-		}
+		run_startup_command(startup_cmd);
 	}
 	/* Run the Wayland event loop. This does not return until you exit the
 	 * compositor. Starting the backend rigged up all of the necessary event
