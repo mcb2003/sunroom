@@ -11,6 +11,7 @@ add_executable(sunroom-compositor
     src/cursor.c src/cursor.h
     src/keyboard.c src/keyboard.h
     src/output.c src/output.h
+    src/pointer.c src/pointer.h
     src/popup.c src/popup.h
     src/seat.c src/seat.h
     src/server.c src/server.h

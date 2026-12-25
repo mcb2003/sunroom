@@ -31,6 +31,7 @@ struct sr_server {
 	struct wl_listener new_input;
 	struct wl_listener request_set_selection;
 	struct wl_list keyboards;
+	struct wl_list pointers;
 	struct sr_cursor cursor;
 };
 
