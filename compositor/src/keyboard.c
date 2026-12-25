@@ -8,9 +8,11 @@
 #include <stdlib.h>
 #include <wayland-server-core.h>
 #include <wayland-server-protocol.h>
+#include <wlr/backend/session.h>
 #include <wlr/types/wlr_input_device.h>
 #include <wlr/types/wlr_keyboard.h>
 #include <wlr/types/wlr_seat.h>
+#include <wlr/util/log.h>
 #include <xkbcommon/xkbcommon.h>
 
 #include "seat.h"
@@ -43,6 +45,16 @@ static void keyboard_handle_modifiers(
 
 static bool handle_keybinding(struct sr_server *server, uint32_t modifiers,
 		xkb_keysym_t sym) {
+	/* XKB maps Ctrl+Alt+F1 through F12 to VT switches. Nested and
+	 * headless backends have no session, so pass these keys through. */
+	if (server->session && sym >= XKB_KEY_XF86Switch_VT_1 &&
+			sym <= XKB_KEY_XF86Switch_VT_12) {
+		unsigned vt = sym - XKB_KEY_XF86Switch_VT_1 + 1;
+		if (!wlr_session_change_vt(server->session, vt)) {
+			wlr_log(WLR_ERROR, "Failed to switch to VT %u", vt);
+		}
+		return true;
+	}
 	if (modifiers & WLR_MODIFIER_LOGO) {
 		switch (sym) {
 		case XKB_KEY_q:
