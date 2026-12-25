@@ -25,12 +25,16 @@ void sr_seat_add_input(struct sr_server *server, struct wlr_input_device *device
 		sr_pointer_create(server, device);
 		break;
 	default:
-		break;
+		return;
 	}
-	/* We need to let the wlr_seat know what our capabilities are, which is
-	 * communicated to the client. In Sunroom we always have a cursor, even if
-	 * there are no pointer devices, so we always include that capability. */
-	uint32_t caps = WL_SEAT_CAPABILITY_POINTER;
+	sr_seat_update_capabilities(server);
+}
+
+void sr_seat_update_capabilities(struct sr_server *server) {
+	uint32_t caps = 0;
+	if (!wl_list_empty(&server->pointers)) {
+		caps |= WL_SEAT_CAPABILITY_POINTER;
+	}
 	if (!wl_list_empty(&server->keyboards)) {
 		caps |= WL_SEAT_CAPABILITY_KEYBOARD;
 	}

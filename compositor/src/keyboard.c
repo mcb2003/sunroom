@@ -13,6 +13,7 @@
 #include <wlr/types/wlr_seat.h>
 #include <xkbcommon/xkbcommon.h>
 
+#include "seat.h"
 #include "server.h"
 #include "workspace.h"
 
@@ -116,16 +117,19 @@ static void keyboard_handle_key(
 }
 
 static void keyboard_handle_destroy(struct wl_listener *listener, void *data) {
-	/* This event is raised by the keyboard base wlr_input_device to signal
-	 * the destruction of the wlr_keyboard. It will no longer receive events
-	 * and should be destroyed.
-	 */
 	struct sr_keyboard *keyboard =
 		wl_container_of(listener, keyboard, destroy);
+	struct sr_server *server = keyboard->server;
 	wl_list_remove(&keyboard->modifiers.link);
 	wl_list_remove(&keyboard->key.link);
 	wl_list_remove(&keyboard->destroy.link);
 	wl_list_remove(&keyboard->link);
+	if (wlr_seat_get_keyboard(server->seat) == keyboard->wlr_keyboard &&
+			!wl_list_empty(&server->keyboards)) {
+		struct sr_keyboard *next = wl_container_of(server->keyboards.next, next, link);
+		wlr_seat_set_keyboard(server->seat, next->wlr_keyboard);
+	}
+	sr_seat_update_capabilities(server);
 	free(keyboard);
 }
 
