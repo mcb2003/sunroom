@@ -18,6 +18,16 @@
 #include "server.h"
 #include "workspace.h"
 
+static bool toplevel_is_mapped(const struct sr_toplevel *toplevel) {
+	return toplevel && toplevel->xdg_toplevel->base->surface->mapped;
+}
+
+static bool toplevel_requests_fullscreen_output(const struct sr_toplevel *toplevel) {
+	const struct wlr_xdg_toplevel_requested *requested =
+		&toplevel->xdg_toplevel->requested;
+	return requested->fullscreen && requested->fullscreen_output;
+}
+
 static void deactivate_focused(struct wlr_seat *seat) {
 	struct wlr_surface *surface = seat->keyboard_state.focused_surface;
 	if (surface && surface->mapped) {
@@ -34,12 +44,11 @@ void sr_toplevel_clear_focus(struct sr_server *server) {
 }
 
 void sr_toplevel_focus(struct sr_toplevel *toplevel) {
-	if (!toplevel || !toplevel->workspace || !toplevel->workspace->output ||
-			toplevel->workspace->output->active != toplevel->workspace) {
+	if (!sr_toplevel_on_active_workspace(toplevel)) {
 		return;
 	}
 	struct sr_server *server = toplevel->server;
-	server->focused_output = toplevel->workspace->output;
+	server->focused_output = sr_toplevel_output(toplevel);
 	struct wlr_seat *seat = server->seat;
 	struct wlr_surface *surface = toplevel->xdg_toplevel->base->surface;
 	if (seat->keyboard_state.focused_surface == surface) {
@@ -87,8 +96,7 @@ struct sr_toplevel *sr_toplevel_at(struct sr_server *server, double lx, double l
 	}
 
 	struct sr_toplevel *toplevel = sr_toplevel_from_tree(node->parent);
-	if (!toplevel || !toplevel->workspace || !toplevel->workspace->output ||
-			toplevel->workspace->output->active != toplevel->workspace) {
+	if (!sr_toplevel_on_active_workspace(toplevel)) {
 		return NULL;
 	}
 	*surface = scene_surface->surface;
@@ -133,13 +141,14 @@ static void clip_surface(struct wlr_xdg_surface *surface, const struct wlr_box *
 }
 
 void sr_toplevel_clip(struct sr_toplevel *toplevel) {
-	if (toplevel->workspace && toplevel->workspace->output) {
-		clip_surface(toplevel->xdg_toplevel->base, &toplevel->workspace->output->box);
+	struct sr_output *output = sr_toplevel_output(toplevel);
+	if (output) {
+		clip_surface(toplevel->xdg_toplevel->base, &output->box);
 	}
 }
 
 static void position_toplevel(struct sr_toplevel *toplevel) {
-	struct sr_output *output = toplevel->workspace->output;
+	struct sr_output *output = sr_toplevel_output(toplevel);
 	if (!output) {
 		return;
 	}
@@ -152,10 +161,9 @@ static void position_toplevel(struct sr_toplevel *toplevel) {
 }
 
 struct sr_output *sr_toplevel_target_output(struct sr_toplevel *toplevel) {
-	struct wlr_xdg_toplevel_requested *requested = &toplevel->xdg_toplevel->requested;
-	if (requested->fullscreen && requested->fullscreen_output &&
-			requested->fullscreen_output->data) {
-		return requested->fullscreen_output->data;
+	struct wlr_output *output = toplevel->xdg_toplevel->requested.fullscreen_output;
+	if (toplevel_requests_fullscreen_output(toplevel) && output->data) {
+		return output->data;
 	}
 	return toplevel->server->focused_output;
 }
@@ -168,14 +176,14 @@ void sr_toplevel_configure(struct sr_toplevel *toplevel) {
 
 	struct sr_output *output;
 	bool transient;
-	if (xdg->base->surface->mapped) {
-		output = toplevel->workspace->output;
+	if (toplevel_is_mapped(toplevel)) {
+		output = sr_toplevel_output(toplevel);
 		transient = toplevel->transient;
 		position_toplevel(toplevel);
 	} else {
 		/* A pending window must not hold a reference to a disappearing output. */
 		struct sr_toplevel *parent = sr_toplevel_parent(toplevel);
-		output = parent ? parent->workspace->output : sr_toplevel_target_output(toplevel);
+		output = parent ? sr_toplevel_output(parent) : sr_toplevel_target_output(toplevel);
 		transient = parent != NULL;
 	}
 
@@ -196,7 +204,7 @@ static void xdg_toplevel_commit(struct wl_listener *listener, void *data) {
 			toplevel->workspace = sr_workspace_create(toplevel->server);
 		}
 		sr_toplevel_configure(toplevel);
-	} else if (surface->surface->mapped) {
+	} else if (toplevel_is_mapped(toplevel)) {
 		position_toplevel(toplevel);
 	}
 }
@@ -206,7 +214,7 @@ static void xdg_toplevel_set_parent(struct wl_listener *listener, void *data) {
 	struct sr_toplevel *parent = sr_toplevel_parent(toplevel);
 	/* A late parent (e.g. a portal dialog) can join its requesting workspace.
 	 * Losing a parent on unmap must leave surviving dialogs where they are. */
-	if (parent && toplevel->xdg_toplevel->base->surface->mapped &&
+	if (parent && toplevel_is_mapped(toplevel) &&
 			toplevel->workspace != parent->workspace) {
 		sr_workspace_unmap(toplevel);
 		sr_workspace_map(toplevel);
@@ -241,11 +249,10 @@ static void xdg_toplevel_request_maximize(struct wl_listener *listener, void *da
 
 static void xdg_toplevel_request_fullscreen(struct wl_listener *listener, void *data) {
 	struct sr_toplevel *toplevel = wl_container_of(listener, toplevel, request_fullscreen);
-	struct wlr_xdg_toplevel *xdg = toplevel->xdg_toplevel;
-	if (xdg->base->surface->mapped && !toplevel->transient &&
-			xdg->requested.fullscreen && xdg->requested.fullscreen_output) {
+	if (toplevel_is_mapped(toplevel) && !toplevel->transient &&
+			toplevel_requests_fullscreen_output(toplevel)) {
 		struct sr_output *output = sr_toplevel_target_output(toplevel);
-		if (output && output != toplevel->workspace->output) {
+		if (output && output != sr_toplevel_output(toplevel)) {
 			sr_workspace_move(toplevel->workspace, output);
 			return;
 		}

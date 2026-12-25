@@ -4,6 +4,7 @@
 #ifndef SUNROOM_COMPOSITOR_OUTPUT_H
 #define SUNROOM_COMPOSITOR_OUTPUT_H
 
+#include <stdbool.h>
 #include <time.h>
 #include <wayland-server-core.h>
 #include <wlr/util/box.h>
@@ -28,6 +29,11 @@ struct sr_output {
 	struct wl_listener destroy;
 };
 
+static inline bool sr_output_has_active_workspace(const struct sr_output *output) {
+	return output && output->active;
+}
+
+bool sr_output_is_focused(const struct sr_output *output);
 void sr_output_create(struct sr_server *server, struct wlr_output *wlr_output);
 
 #endif

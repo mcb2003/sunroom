@@ -36,7 +36,7 @@ static void pointer_handle_destroy(struct wl_listener *listener, void *data) {
 	/* wlr_cursor detaches the device automatically. */
 	wl_list_remove(&pointer->destroy.link);
 	wl_list_remove(&pointer->link);
-	if (wl_list_empty(&pointer->server->pointers)) {
+	if (!sr_server_has_pointers(pointer->server)) {
 		sr_cursor_deactivate(&pointer->server->cursor);
 	}
 	sr_seat_update_capabilities(pointer->server);

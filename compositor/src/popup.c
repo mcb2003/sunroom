@@ -12,7 +12,6 @@
 
 #include "output.h"
 #include "toplevel.h"
-#include "workspace.h"
 
 struct sr_popup {
 	struct wlr_xdg_popup *xdg_popup;
@@ -23,7 +22,8 @@ struct sr_popup {
 
 static void constrain_popup(struct wlr_xdg_popup *popup) {
 	struct sr_toplevel *root = sr_toplevel_from_tree(popup->base->data);
-	if (!root || !root->workspace || !root->workspace->output) {
+	struct sr_output *output = sr_toplevel_output(root);
+	if (!output) {
 		wlr_xdg_surface_schedule_configure(popup->base);
 		return;
 	}
@@ -31,7 +31,7 @@ static void constrain_popup(struct wlr_xdg_popup *popup) {
 	/* wlroots expects the output box in root surface coordinates. The scene
 	 * node is relative to the workspace and starts at the window geometry. */
 	const struct wlr_box *geometry = &root->xdg_toplevel->base->geometry;
-	struct wlr_box box = root->workspace->output->box;
+	struct wlr_box box = output->box;
 	box.x = geometry->x - root->scene_tree->node.x;
 	box.y = geometry->y - root->scene_tree->node.y;
 	wlr_xdg_popup_unconstrain_from_box(popup, &box);
@@ -44,10 +44,7 @@ static void xdg_popup_commit(struct wl_listener *listener, void *data) {
 		constrain_popup(popup->xdg_popup);
 	} else if (base->surface->mapped) {
 		/* Positioners can disallow adjustments or request oversized popups. */
-		struct sr_toplevel *root = sr_toplevel_from_tree(base->data);
-		if (root) {
-			sr_toplevel_clip(root);
-		}
+		sr_toplevel_clip(sr_toplevel_from_tree(base->data));
 	}
 }
 

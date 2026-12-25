@@ -32,10 +32,10 @@ void sr_seat_add_input(struct sr_server *server, struct wlr_input_device *device
 
 void sr_seat_update_capabilities(struct sr_server *server) {
 	uint32_t caps = 0;
-	if (!wl_list_empty(&server->pointers)) {
+	if (sr_server_has_pointers(server)) {
 		caps |= WL_SEAT_CAPABILITY_POINTER;
 	}
-	if (!wl_list_empty(&server->keyboards)) {
+	if (sr_server_has_keyboards(server)) {
 		caps |= WL_SEAT_CAPABILITY_KEYBOARD;
 	}
 	wlr_seat_set_capabilities(server->seat, caps);

@@ -15,6 +15,10 @@
 #include "server.h"
 #include "workspace.h"
 
+bool sr_output_is_focused(const struct sr_output *output) {
+	return output && output->server->focused_output == output;
+}
+
 static void output_frame(struct wl_listener *listener, void *data) {
 	/* This function is called every time an output is ready to display a frame,
 	 * generally at the output's refresh rate (e.g. 60Hz). */
@@ -71,13 +75,11 @@ static void output_destroy(struct wl_listener *listener, void *data) {
 	output->wlr_output->data = NULL;
 
 	struct sr_server *server = output->server;
-	struct sr_output *target = server->focused_output;
-	if (target == output) {
-		target = wl_list_empty(&server->outputs) ? NULL :
-			wl_container_of(server->outputs.next, target, link);
-		server->focused_output = target;
+	if (sr_output_is_focused(output)) {
+		server->focused_output = wl_list_empty(&server->outputs) ? NULL :
+			wl_container_of(server->outputs.next, output, link);
 	}
-	sr_workspace_migrate(server, output, target);
+	sr_workspace_migrate(server, output, server->focused_output);
 	free(output);
 }
 

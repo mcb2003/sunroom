@@ -4,9 +4,11 @@
 #ifndef SUNROOM_COMPOSITOR_WORKSPACE_H
 #define SUNROOM_COMPOSITOR_WORKSPACE_H
 
+#include <stdbool.h>
 #include <wayland-util.h>
 
-struct sr_output;
+#include "output.h"
+
 struct sr_server;
 struct timespec;
 struct sr_toplevel;
@@ -18,6 +20,14 @@ struct sr_workspace {
 	struct wlr_scene_tree *tree;
 	struct wl_list toplevels;
 };
+
+static inline bool sr_workspace_is_active(const struct sr_workspace *workspace) {
+	return workspace && workspace->output && workspace->output->active == workspace;
+}
+
+static inline bool sr_workspace_is_focused(const struct sr_workspace *workspace) {
+	return sr_workspace_is_active(workspace) && sr_output_is_focused(workspace->output);
+}
 
 struct sr_workspace *sr_workspace_create(struct sr_server *server);
 void sr_workspace_destroy(struct sr_workspace *workspace);

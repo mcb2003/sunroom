@@ -125,7 +125,7 @@ static void keyboard_handle_destroy(struct wl_listener *listener, void *data) {
 	wl_list_remove(&keyboard->destroy.link);
 	wl_list_remove(&keyboard->link);
 	if (wlr_seat_get_keyboard(server->seat) == keyboard->wlr_keyboard &&
-			!wl_list_empty(&server->keyboards)) {
+			sr_server_has_keyboards(server)) {
 		struct sr_keyboard *next = wl_container_of(server->keyboards.next, next, link);
 		wlr_seat_set_keyboard(server->seat, next->wlr_keyboard);
 	}

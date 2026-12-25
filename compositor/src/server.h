@@ -4,6 +4,7 @@
 #ifndef SUNROOM_COMPOSITOR_SERVER_H
 #define SUNROOM_COMPOSITOR_SERVER_H
 
+#include <stdbool.h>
 #include <wayland-server-core.h>
 
 #include "cursor.h"
@@ -34,6 +35,14 @@ struct sr_server {
 	struct wl_list pointers;
 	struct sr_cursor cursor;
 };
+
+static inline bool sr_server_has_pointers(const struct sr_server *server) {
+	return !wl_list_empty(&server->pointers);
+}
+
+static inline bool sr_server_has_keyboards(const struct sr_server *server) {
+	return !wl_list_empty(&server->keyboards);
+}
 
 int sr_server_run(const char *startup_cmd);
 
