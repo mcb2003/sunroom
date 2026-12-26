@@ -76,4 +76,29 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(sunward-slide-test PRIVATE src)
     target_link_libraries(sunward-slide-test PRIVATE m)
     add_test(NAME sunward.slide COMMAND sunward-slide-test)
+
+    cmake_pkg_config(IMPORT wayland-client REQUIRED)
+    find_package(PkgConfig REQUIRED)
+    pkg_get_variable(protocol_dir wayland-protocols pkgdatadir)
+    find_program(WAYLAND_SCANNER NAMES wayland-scanner REQUIRED)
+    set(xdg_shell "${protocol_dir}/stable/xdg-shell/xdg-shell.xml")
+    add_custom_command(
+        OUTPUT xdg-shell-client.h xdg-shell-client.c
+        COMMAND "${WAYLAND_SCANNER}" client-header "${xdg_shell}" xdg-shell-client.h
+        COMMAND "${WAYLAND_SCANNER}" private-code "${xdg_shell}" xdg-shell-client.c
+        DEPENDS "${xdg_shell}"
+        VERBATIM
+    )
+    add_executable(sunward-workspaces-test
+        tests/workspaces.c xdg-shell-client.h xdg-shell-client.c
+    )
+    target_include_directories(sunward-workspaces-test PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(sunward-workspaces-test PRIVATE sunward-core PkgConfig::wayland-client)
+    foreach(case lifecycle dialogs history)
+        add_test(NAME sunward.workspaces.${case} COMMAND sunward-workspaces-test "${case}")
+        set_tests_properties(sunward.workspaces.${case} PROPERTIES
+            TIMEOUT 10
+            ENVIRONMENT "WLR_BACKENDS=headless;WLR_HEADLESS_OUTPUTS=1;WLR_RENDERER=pixman;XKB_DEFAULT_LAYOUT=us;XKB_DEFAULT_VARIANT=;XKB_DEFAULT_OPTIONS="
+        )
+    endforeach()
 endif()

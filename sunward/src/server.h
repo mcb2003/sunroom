@@ -45,6 +45,8 @@ static inline bool sw_server_has_keyboards(const struct sw_server *server) {
 	return !wl_list_empty(&server->keyboards);
 }
 
+bool sw_server_init(struct sw_server *server);
+void sw_server_finish(struct sw_server *server);
 int sw_server_run(const char *startup_cmd);
 
 #endif

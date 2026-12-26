@@ -29,6 +29,7 @@
               cmake
               ninja
               pkg-config
+              wayland-scanner
             ];
             buildInputs = with pkgs; [
               wlroots_0_20
@@ -64,6 +65,10 @@
 
       devShells = forLinux (system: {
         default = nixpkgs.legacyPackages.${system}.mkShell {
+          SUNROOM_TEST_VULKAN_ICD = let
+            pkgs = nixpkgs.legacyPackages.${system};
+            arch = pkgs.lib.removeSuffix "-linux" system;
+          in "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.${arch}.json";
           inputsFrom = [ self.packages.${system}.default ];
           packages = with nixpkgs.legacyPackages.${system}; [
             gdb

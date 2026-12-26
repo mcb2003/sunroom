@@ -32,3 +32,11 @@ option(SUNROOM_BUILD_SUNFOIL "Build the Sunfoil framework and its Daylight examp
 if(SUNROOM_BUILD_SUNFOIL)
     add_subdirectory(sunfoil)
 endif()
+
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND TARGET sunward AND TARGET daylight)
+    add_test(NAME sunward.daylight
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/sunward/tests/headless.sh" "$<TARGET_FILE:sunward>"
+            sh "${CMAKE_CURRENT_SOURCE_DIR}/sunward/tests/daylight.sh" "$<TARGET_FILE:daylight>"
+    )
+    set_tests_properties(sunward.daylight PROPERTIES TIMEOUT 20)
+endif()
