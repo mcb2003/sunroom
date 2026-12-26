@@ -6,6 +6,14 @@ your app can work directly with RmlUi.
 
 ## Building
 
+From the Sunroom root, run the development workflow.
+
+```sh
+nix develop -c cmake --workflow --preset dev
+```
+
+### Standalone build
+
 For a standalone build, you'll need these tools and libraries. The
 [CMake configuration](CMakeLists.txt) has the minimum versions.
 
@@ -30,7 +38,11 @@ ctest --test-dir build --output-on-failure
 The [Daylight example](examples/daylight/) shows how to set up a Sunfoil app,
 from linking the library in CMake to loading a document.
 
-After building from the Sunfoil directory, run `./build/examples/daylight/daylight`.
+After building with the dev preset, you can run it from the Sunroom root.
+
+```sh
+nix develop -c ./build/dev/sunfoil/examples/daylight/daylight
+```
 
 ## License
 
