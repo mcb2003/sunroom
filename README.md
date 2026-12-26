@@ -2,6 +2,7 @@
 
 Sunroom is an experimental Wayland desktop for Linux on the big screen.
 [Sunward](sunward/) is its Wayland compositor.
+[Sunfoil](sunfoil/) is its C++ application framework.
 
 ## Build and run with Nix
 
@@ -28,20 +29,14 @@ To omit the login entry, configure with `-DSUNROOM_INSTALL_SESSION=OFF`.
 
 ## Development
 
-Enter the build environment with `nix develop`. See the
-[Sunward build instructions](sunward/README.md#build) for manual dependencies
-and a standalone build.
+Enter the build environment with `nix develop` and run the development workflow
+from the repository root.
 
 ```sh
 cmake --workflow --preset dev
 ./build/dev/sunward/sunward -s 'foot'
 ```
 
-The `dev` workflow configures, builds and tests with optimizations and debug
-symbols. To repeat individual steps, use `cmake --preset dev`,
-`cmake --build --preset dev` or `ctest --preset dev`.
-
-Both presets generate `compile_commands.json` in their build directories.
 To build and install a release under your home directory, run
 
 ```sh

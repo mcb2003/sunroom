@@ -1,0 +1,29 @@
+<!-- SPDX-License-Identifier: MIT -->
+<rml>
+<head>
+	<title>Daylight</title>
+	<link type="text/rcss" href="daylight.rcss" />
+</head>
+<body lang="en">
+	<main>
+		<div class="title">
+			<h1>Daylight</h1>
+			<p class="languages">
+				<span lang="ar" dir="rtl">ضوء النهار</span>
+				<span lang="hi" dir="ltr">दिन का उजाला</span>
+			</p>
+		</div>
+		<div id="sky" aria-hidden="true">
+			<div id="sun"></div>
+			<div class="horizon"></div>
+		</div>
+		<p id="time" role="status" aria-live="polite" aria-atomic="true"></p>
+		<div class="controls">
+			<button id="hour-earlier">One hour earlier</button>
+			<button id="hour-later">One hour later</button>
+			<button id="quarter-earlier">15 minutes earlier</button>
+			<button id="quarter-later">15 minutes later</button>
+		</div>
+	</main>
+</body>
+</rml>

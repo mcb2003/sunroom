@@ -64,3 +64,12 @@ set(default_rcss "${rmlui_source}/Samples/assets/rml.rcss")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${default_rcss}")
 file(READ "${default_rcss}" RMLUI_DEFAULT_STYLE)
 configure_file(src/Defaults.h.in "${CMAKE_CURRENT_BINARY_DIR}/Defaults.h" @ONLY)
+
+option(SUNFOIL_BUILD_DAYLIGHT "Build the Daylight example" ON)
+if(SUNFOIL_BUILD_DAYLIGHT)
+    add_subdirectory(examples/daylight)
+endif()
+
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+    add_subdirectory(tests)
+endif()
