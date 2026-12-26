@@ -6,6 +6,8 @@
 #include <string>
 
 struct SDL_Window;
+union SDL_Event;
+
 namespace Rml {
 class Context;
 }
@@ -33,12 +35,13 @@ public:
 	SDL_Window* GetNativeWindow() const;
 
 protected:
-	virtual void OnFocusChanged(bool /*focused*/) {}
-	virtual void OnResize(int /*pixel_width*/, int /*pixel_height*/) {}
-	virtual bool OnCloseRequested() { return true; }
+	// Return true to claim the event. Call the base handler to offer input
+	// to RmlUi or accept a close request.
+	virtual bool OnEvent(const SDL_Event& event);
 
 private:
 	friend class Application;
+	void DispatchEvent(const SDL_Event& event);
 	struct Data;
 	std::unique_ptr<Data> data;
 };

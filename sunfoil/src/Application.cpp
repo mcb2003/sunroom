@@ -36,6 +36,7 @@ Application::Data::SdlSession::SdlSession(const std::string& app_id)
 		throw std::runtime_error(SDL_GetError());
 
 	SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
+	SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
 	if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
 		throw std::runtime_error(SDL_GetError());
 
@@ -108,6 +109,15 @@ void Application::Wake() noexcept
 	data->Wake();
 }
 
+bool Application::OnEvent(const SDL_Event& event)
+{
+	if (event.type != SDL_EVENT_QUIT)
+		return false;
+
+	Quit();
+	return true;
+}
+
 int Application::Run()
 {
 	if (std::exchange(data->started, true))
@@ -125,68 +135,15 @@ int Application::Run()
 				break;
 
 			auto& window = *data->window;
-			auto& state = *window.data;
 			if (event.type == data->wake_event)
+				window.data->needs_update = true;
+			else if (auto* target = SDL_GetWindowFromEvent(&event))
 			{
-				state.needs_update = true;
-				continue;
+				if (target == window.GetNativeWindow())
+					window.DispatchEvent(event);
 			}
-			if (event.type == SDL_EVENT_QUIT)
-			{
-				if (window.OnCloseRequested())
-					Quit();
-				continue;
-			}
-			if (SDL_GetWindowFromEvent(&event) != state.native.get())
-				continue;
-
-			switch (event.type)
-			{
-			case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-				if (window.OnCloseRequested())
-					Quit();
-				break;
-			case SDL_EVENT_WINDOW_FOCUS_GAINED:
-			case SDL_EVENT_WINDOW_FOCUS_LOST:
-			{
-				const bool focused = event.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
-				state.accessibility->SetWindowFocus(focused);
-				if (!focused)
-					state.context->ProcessMouseLeave();
-				state.needs_update = true;
-				window.OnFocusChanged(focused);
-				break;
-			}
-			case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-			case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
-				state.Resize();
-				state.needs_update = true;
-				state.frame_retry_at = TimePoint::min();
-				window.OnResize(state.pixels.x, state.pixels.y);
-				break;
-			case SDL_EVENT_WINDOW_EXPOSED:
-			case SDL_EVENT_WINDOW_RESTORED:
-			case SDL_EVENT_WINDOW_SHOWN:
-				state.redraw = true;
-				state.frame_retry_at = TimePoint::min();
-				break;
-			case SDL_EVENT_TEXT_EDITING:
-				state.ime.HandleEdit(event.edit);
-				state.needs_update = true;
-				break;
-			case SDL_EVENT_KEY_DOWN:
-			case SDL_EVENT_KEY_UP:
-			case SDL_EVENT_TEXT_INPUT:
-			case SDL_EVENT_MOUSE_MOTION:
-			case SDL_EVENT_MOUSE_BUTTON_DOWN:
-			case SDL_EVENT_MOUSE_BUTTON_UP:
-			case SDL_EVENT_MOUSE_WHEEL:
-			case SDL_EVENT_WINDOW_MOUSE_LEAVE:
-				RmlSDL::InputEventHandler(state.context, state.native.get(), event);
-				state.needs_update = true;
-				break;
-			default: break;
-			}
+			else
+				OnEvent(event);
 		}
 
 		if (data->quit_requested || !data->window)

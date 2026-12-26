@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+union SDL_Event;
+
 namespace Sunfoil {
 
 class Window;
@@ -39,6 +41,8 @@ public:
 
 protected:
 	virtual void OnStart() {}
+	// Receives application-wide SDL events. Return true to claim the event.
+	virtual bool OnEvent(const SDL_Event& event);
 
 private:
 	friend class Window;

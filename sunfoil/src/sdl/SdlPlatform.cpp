@@ -10,7 +10,7 @@
 #include <RmlUi/Core/SystemInterface.h>
 #include <RmlUi/Core/TextInputContext.h>
 
-static Rml::TouchList TouchEventToTouchList(SDL_Event& ev, Rml::Context* context, SDL_FingerID finger_id)
+static Rml::TouchList TouchEventToTouchList(const SDL_Event& ev, Rml::Context* context, SDL_FingerID finger_id)
 {
 	const Rml::Vector2f position = Rml::Vector2f{ev.tfinger.x, ev.tfinger.y} * Rml::Vector2f{context->GetDimensions()};
 	return {Rml::Touch{static_cast<Rml::TouchId>(finger_id), position}};
@@ -126,7 +126,7 @@ void SystemInterface_SDL::DeactivateKeyboard()
 #endif
 }
 
-bool RmlSDL::InputEventHandler(Rml::Context* context, SDL_Window* window, SDL_Event& ev)
+bool RmlSDL::InputEventHandler(Rml::Context* context, SDL_Window* window, const SDL_Event& ev)
 {
 #if SDL_MAJOR_VERSION >= 3
 	#define RMLSDL_WINDOW_EVENTS_BEGIN
@@ -528,10 +528,10 @@ void TextInputMethodEditor_SDL::OnDestroy(Rml::TextInputContext* input_context)
 		context = nullptr;
 }
 
-void TextInputMethodEditor_SDL::HandleEdit(const SDL_TextEditingEvent& ev)
+bool TextInputMethodEditor_SDL::HandleEdit(const SDL_TextEditingEvent& ev)
 {
 	if (context == nullptr)
-		return;
+		return false;
 
 	auto string = Rml::String(ev.text);
 	auto length = static_cast<int>(Rml::StringUtilities::LengthUTF8(string));
@@ -556,4 +556,6 @@ void TextInputMethodEditor_SDL::HandleEdit(const SDL_TextEditingEvent& ev)
 	// separate text input event with the committed text.
 	if (composing && length == 0)
 		context->CommitComposition(Rml::StringView());
+
+	return true;
 }

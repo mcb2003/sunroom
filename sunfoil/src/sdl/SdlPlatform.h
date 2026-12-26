@@ -52,7 +52,7 @@ namespace RmlSDL {
 
 // Applies input on the context based on the given SDL event.
 // @return True if the event is still propagating, false if it was handled by the context.
-bool InputEventHandler(Rml::Context* context, SDL_Window* window, SDL_Event& ev);
+bool InputEventHandler(Rml::Context* context, SDL_Window* window, const SDL_Event& ev);
 
 // Converts the SDL key to RmlUi key.
 Rml::Input::KeyIdentifier ConvertKey(int sdl_key);
@@ -71,7 +71,7 @@ public:
 	void OnDeactivate(Rml::TextInputContext* input_context) override;
 	void OnDestroy(Rml::TextInputContext* input_context) override;
 
-	void HandleEdit(const SDL_TextEditingEvent& ev);
+	bool HandleEdit(const SDL_TextEditingEvent& ev);
 
 private:
 	Rml::TextInputContext* context = nullptr;

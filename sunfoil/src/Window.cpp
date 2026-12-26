@@ -143,6 +143,65 @@ Window::~Window()
 	data->application.window = nullptr;
 }
 
+void Window::DispatchEvent(const SDL_Event& event)
+{
+	switch (event.type)
+	{
+	case SDL_EVENT_WINDOW_FOCUS_GAINED:
+	case SDL_EVENT_WINDOW_FOCUS_LOST:
+	{
+		const bool focused = event.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
+		data->accessibility->SetWindowFocus(focused);
+		if (!focused)
+			data->context->ProcessMouseLeave();
+		data->needs_update = true;
+		break;
+	}
+	case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+	case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+		data->Resize();
+		data->needs_update = true;
+		data->frame_retry_at = TimePoint::min();
+		break;
+	case SDL_EVENT_WINDOW_EXPOSED:
+	case SDL_EVENT_WINDOW_RESTORED:
+	case SDL_EVENT_WINDOW_SHOWN:
+		data->redraw = true;
+		data->frame_retry_at = TimePoint::min();
+		break;
+	default: break;
+	}
+
+	OnEvent(event);
+}
+
+bool Window::OnEvent(const SDL_Event& event)
+{
+	switch (event.type)
+	{
+	case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+		data->application.quit_requested = true;
+		return true;
+	case SDL_EVENT_TEXT_EDITING:
+		data->needs_update = true;
+		return data->ime.HandleEdit(event.edit);
+	case SDL_EVENT_KEY_DOWN:
+	case SDL_EVENT_KEY_UP:
+	case SDL_EVENT_TEXT_INPUT:
+	case SDL_EVENT_MOUSE_MOTION:
+	case SDL_EVENT_MOUSE_BUTTON_DOWN:
+	case SDL_EVENT_MOUSE_BUTTON_UP:
+	case SDL_EVENT_MOUSE_WHEEL:
+	case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+	case SDL_EVENT_FINGER_DOWN:
+	case SDL_EVENT_FINGER_MOTION:
+	case SDL_EVENT_FINGER_UP:
+		data->needs_update = true;
+		return !RmlSDL::InputEventHandler(data->context, data->native.get(), event);
+	default: return false;
+	}
+}
+
 Rml::Context& Window::GetContext() const
 {
 	return *data->context;
