@@ -15,6 +15,7 @@ project(Sunroom
 )
 
 include(GNUInstallDirs)
+include(sunfoil/cmake/BuildLayout.cmake)
 include(CTest)
 
 option(SUNROOM_BUILD_SUNWARD "Build the Sunward Wayland compositor" ON)

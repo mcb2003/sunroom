@@ -41,7 +41,7 @@ from linking the library in CMake to loading a document.
 After building with the dev preset, you can run it from the Sunroom root.
 
 ```sh
-nix develop -c ./build/dev/sunfoil/examples/daylight/daylight
+nix develop -c ./build/dev/bin/daylight
 ```
 
 ## License

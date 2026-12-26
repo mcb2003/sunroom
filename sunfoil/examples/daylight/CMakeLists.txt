@@ -4,12 +4,10 @@ add_executable(daylight main.cpp)
 target_link_libraries(daylight PRIVATE Sunfoil::Sunfoil SDL3::SDL3)
 set_property(TARGET daylight PROPERTY SPDX_LICENSE "${PROJECT_SPDX_LICENSE}")
 
-file(RELATIVE_PATH installed_assets "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_DATADIR}/daylight")
-target_compile_definitions(daylight PRIVATE DAYLIGHT_INSTALLED_ASSETS="${installed_assets}")
+file(RELATIVE_PATH assets_from_binary "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_DATADIR}/daylight")
+target_compile_definitions(daylight PRIVATE DAYLIGHT_ASSET_PATH="${assets_from_binary}")
 
-set(assets "${CMAKE_CURRENT_BINARY_DIR}/daylight-assets")
-# Keep the executable beside its assets with multi-config generators.
-set_target_properties(daylight PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<0:>")
+set(assets "${SUNROOM_BUILD_DATADIR}/daylight")
 foreach(file daylight.rml daylight.rcss)
     configure_file("${file}" "${assets}/${file}" COPYONLY)
 endforeach()

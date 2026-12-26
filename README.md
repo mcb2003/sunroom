@@ -34,7 +34,7 @@ from the repository root.
 
 ```sh
 cmake --workflow --preset dev
-./build/dev/sunward/sunward -s 'foot'
+./build/dev/bin/sunward -s 'foot'
 ```
 
 To build and install a release under your home directory, run

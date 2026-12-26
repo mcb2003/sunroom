@@ -26,18 +26,6 @@ constexpr std::array buttons{
 	std::pair{"quarter-earlier", -15}, std::pair{"quarter-later", 15},
 };
 
-std::string FindAssets()
-{
-	const char* base_path = SDL_GetBasePath();
-	if (!base_path)
-		throw std::runtime_error("Could not locate Daylight's executable directory");
-	const std::filesystem::path base(base_path);
-	const auto local = base / "daylight-assets";
-	if (std::filesystem::is_directory(local))
-		return local.string();
-	return (base / DAYLIGHT_INSTALLED_ASSETS).lexically_normal().string();
-}
-
 class DaylightWindow final : public Sunfoil::Window, private Rml::EventListener {
 public:
 	explicit DaylightWindow(Sunfoil::Application& application) : Window(application, {.title = "Daylight"})
@@ -126,7 +114,11 @@ int main()
 {
 	try
 	{
-		Sunfoil::Application application({.app_id = "org.sunroom.Daylight", .resource_root = FindAssets()});
+		const char* base_path = SDL_GetBasePath();
+		if (!base_path)
+			throw std::runtime_error("Could not locate Daylight's executable directory");
+		const auto assets = (std::filesystem::path(base_path) / DAYLIGHT_ASSET_PATH).lexically_normal();
+		Sunfoil::Application application({.app_id = "org.sunroom.Daylight", .resource_root = assets.string()});
 		LoadFonts();
 		DaylightWindow window(application);
 		return application.Run();
