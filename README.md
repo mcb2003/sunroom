@@ -61,4 +61,4 @@ the tests, and **F5** launches Sunward under GDB.
 ## License
 
 Sunroom is licensed under the [GNU General Public License, version 3 only](LICENSE)
-(`GPL-3.0-only`). All contributions to Sunroom use this license.
+(`GPL-3.0-only`). [Sunfoil is available under the MIT License](sunfoil/LICENSE).

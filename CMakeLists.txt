@@ -26,3 +26,8 @@ option(SUNROOM_INSTALL_SESSION "Install the UWSM Wayland login session" ${SUNROO
 if(SUNROOM_INSTALL_SESSION)
     add_subdirectory(session)
 endif()
+
+option(SUNROOM_BUILD_SUNFOIL "Build the Sunfoil framework and its Daylight example")
+if(SUNROOM_BUILD_SUNFOIL)
+    add_subdirectory(sunfoil)
+endif()

@@ -65,7 +65,23 @@
       devShells = forLinux (system: {
         default = nixpkgs.legacyPackages.${system}.mkShell {
           inputsFrom = [ self.packages.${system}.default ];
-          packages = [ nixpkgs.legacyPackages.${system}.gdb ];
+          packages = with nixpkgs.legacyPackages.${system}; [
+            gdb
+            git
+            cargo
+            rustc
+            sdl3
+            sdl3-image
+            freetype
+            harfbuzz
+            vulkan-loader
+            vulkan-validation-layers
+          ];
+          shellHook = let
+            vulkanLoader = nixpkgs.legacyPackages.${system}.vulkan-loader;
+          in ''
+            export LD_LIBRARY_PATH="${nixpkgs.lib.makeLibraryPath [ vulkanLoader ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          '';
         };
       });
     };
