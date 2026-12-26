@@ -1,0 +1,3 @@
+# Keep the bundled headers byte-for-byte with upstream.
+vk_mem_alloc.h -whitespace
+vulkan.h -whitespace

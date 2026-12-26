@@ -17,9 +17,11 @@ find_package(SDL3_image 3.4 CONFIG REQUIRED)
 find_package(Freetype REQUIRED)
 find_package(harfbuzz CONFIG REQUIRED)
 
-# Build the plugin and its pinned RmlUi together.
+# Build the plugin and its pinned RmlUi together. Use the HarfBuzz sample
+# sources from that same revision.
 set(CPM_USE_LOCAL_PACKAGES OFF)
-# Build third-party dependencies as static libraries.
+# Link source dependencies into the application so an installed example does
+# not depend on libraries in the build tree.
 set(BUILD_SHARED_LIBS OFF)
 set(RMLUI_FONT_ENGINE none CACHE STRING "RmlUi built-in font engine")
 FetchContent_Declare(rmlui_accessibility
@@ -28,11 +30,37 @@ FetchContent_Declare(rmlui_accessibility
     EXCLUDE_FROM_ALL
 )
 FetchContent_MakeAvailable(rmlui_accessibility)
+FetchContent_GetProperties(RmlUi SOURCE_DIR rmlui_source)
+if(NOT EXISTS "${rmlui_source}/Samples/basic/harfbuzz/src/FontEngineInterfaceHarfBuzz.cpp")
+    message(FATAL_ERROR "Sunfoil requires the RmlUi source tree")
+endif()
 
 set(CMAKE_CXX_EXTENSIONS OFF)
-add_library(sunfoil src/Resources.cpp)
+add_library(sunfoil
+    src/Application.cpp
+    src/Images.cpp
+    src/Resources.cpp
+    src/UiResources.cpp
+    src/Window.cpp
+    src/sdl/SdlPlatform.cpp
+    src/vulkan/VulkanRenderer.cpp
+)
 add_library(Sunfoil::Sunfoil ALIAS sunfoil)
 target_compile_features(sunfoil PUBLIC cxx_std_20)
-target_include_directories(sunfoil PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
-target_link_libraries(sunfoil PUBLIC RmlUi::RmlUi PRIVATE SDL3::SDL3 RmlUi::Accessibility)
+target_include_directories(sunfoil
+    PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+    PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}"
+)
+target_compile_definitions(sunfoil PRIVATE RMLUI_SDL_VERSION_MAJOR=3)
+target_link_libraries(sunfoil
+    PUBLIC RmlUi::RmlUi
+    PRIVATE SDL3::SDL3 SDL3_image::SDL3_image RmlUi::Accessibility ${CMAKE_DL_LIBS}
+)
 set_property(TARGET sunfoil PROPERTY SPDX_LICENSE "${PROJECT_SPDX_LICENSE}")
+
+include(cmake/HarfBuzz.cmake)
+
+set(default_rcss "${rmlui_source}/Samples/assets/rml.rcss")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${default_rcss}")
+file(READ "${default_rcss}" RMLUI_DEFAULT_STYLE)
+configure_file(src/Defaults.h.in "${CMAKE_CURRENT_BINARY_DIR}/Defaults.h" @ONLY)

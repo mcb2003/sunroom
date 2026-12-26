@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+namespace Sunfoil {
+
+inline constexpr char default_style[] = R"rcss(
+@RMLUI_DEFAULT_STYLE@
+button {
+	display: inline-block;
+	tab-index: auto;
+	nav: auto;
+	padding: 8dp 12dp;
+	background-color: #253649;
+	border: 2dp #253649;
+	color: #ffffff;
+}
+button:focus {
+	border-color: #ffd27c;
+}
+button:hover {
+	background-color: #3d5269;
+}
+)rcss";
+
+} // namespace Sunfoil
