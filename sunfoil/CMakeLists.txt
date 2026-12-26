@@ -43,6 +43,7 @@ add_library(sunfoil
     src/UiResources.cpp
     src/Window.cpp
     src/sdl/SdlPlatform.cpp
+    src/sdl/SdlResources.cpp
     src/vulkan/VulkanRenderer.cpp
 )
 add_library(Sunfoil::Sunfoil ALIAS sunfoil)

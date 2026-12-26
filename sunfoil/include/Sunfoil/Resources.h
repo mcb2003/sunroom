@@ -2,24 +2,17 @@
 
 #pragma once
 
-#include <cstddef>
+#include <RmlUi/Core/FileInterface.h>
 #include <memory>
-#include <optional>
 #include <string_view>
-#include <vector>
 
 namespace Sunfoil {
 
-class ResourceProvider {
-public:
-	virtual ~ResourceProvider() = default;
-
-	// Paths are normalised and relative to the application's resource root.
-	// Return nullopt on failure and an empty vector for an empty resource.
-	virtual std::optional<std::vector<std::byte>> Load(std::string_view path) = 0;
-};
-
-// An empty root uses SDL's platform default title storage.
-std::unique_ptr<ResourceProvider> OpenTitleResources(std::string_view root = {});
+// Bundled assets under title:. An empty root uses SDL's platform default.
+std::unique_ptr<Rml::FileInterface> OpenTitleResources(std::string_view root = {});
+// App-specific storage under user:.
+std::unique_ptr<Rml::FileInterface> OpenUserResources(const char* organisation, const char* application);
+// Local files under file: followed by an absolute filesystem path.
+std::unique_ptr<Rml::FileInterface> OpenFileResources();
 
 } // namespace Sunfoil

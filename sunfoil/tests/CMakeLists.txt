@@ -3,4 +3,10 @@
 add_executable(sunfoil-resource-test resources.cpp)
 target_include_directories(sunfoil-resource-test PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(sunfoil-resource-test PRIVATE Sunfoil::Sunfoil)
-add_test(NAME sunfoil.resources COMMAND sunfoil-resource-test)
+set(fixtures "${CMAKE_CURRENT_BINARY_DIR}/resource-fixtures")
+add_test(NAME sunfoil.resources COMMAND sunfoil-resource-test "${fixtures}")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_tests_properties(sunfoil.resources PROPERTIES
+        ENVIRONMENT "XDG_DATA_HOME=${fixtures}/user-storage;SDL_STORAGE_USER_DRIVER=generic"
+    )
+endif()

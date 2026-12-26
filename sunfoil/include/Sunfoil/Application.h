@@ -2,12 +2,13 @@
 
 #pragma once
 
+#include <RmlUi/Core/FileInterface.h>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace Sunfoil {
 
-class ResourceProvider;
 class Window;
 
 // Create and drive one Application on the main thread. The runtime owns
@@ -21,7 +22,9 @@ public:
 
 	Application();
 	explicit Application(Options options);
-	Application(Options options, std::unique_ptr<ResourceProvider> resources);
+	// Try providers in order before the default title: provider. Providers
+	// receive the full path and return zero from Open if they cannot open it.
+	Application(Options options, std::vector<std::unique_ptr<Rml::FileInterface>> providers);
 	virtual ~Application();
 
 	Application(const Application&) = delete;

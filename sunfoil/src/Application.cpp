@@ -48,10 +48,11 @@ Application::Data::SdlSession::~SdlSession()
 	active = false;
 }
 
-Application::Data::Data(const Options& options, std::unique_ptr<ResourceProvider> custom_provider) :
-	sdl(options.app_id),
-	provider(custom_provider ? std::move(custom_provider) : OpenTitleResources(options.resource_root)), files(*provider)
-{}
+Application::Data::Data(const Options& options, std::vector<std::unique_ptr<Rml::FileInterface>> providers) :
+	sdl(options.app_id), files(std::move(providers))
+{
+	files.AddProvider(OpenTitleResources(options.resource_root));
+}
 
 void Application::Data::Initialise()
 {
@@ -90,8 +91,8 @@ void Application::Data::Wake() const noexcept
 
 Application::Application() : Application(Options{}) {}
 Application::Application(Options options) : Application(std::move(options), {}) {}
-Application::Application(Options options, std::unique_ptr<ResourceProvider> resources) :
-	data(std::make_unique<Data>(options, std::move(resources)))
+Application::Application(Options options, std::vector<std::unique_ptr<Rml::FileInterface>> providers) :
+	data(std::make_unique<Data>(options, std::move(providers)))
 {
 	data->Initialise();
 }

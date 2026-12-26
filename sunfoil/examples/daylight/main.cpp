@@ -42,7 +42,7 @@ class DaylightWindow final : public Sunfoil::Window, private Rml::EventListener 
 public:
 	explicit DaylightWindow(Sunfoil::Application& application) : Window(application, {.title = "Daylight"})
 	{
-		document = GetContext().LoadDocument("daylight.rml");
+		document = GetContext().LoadDocument("title:daylight.rml");
 		if (!document)
 			throw std::runtime_error("Could not load daylight.rml");
 
@@ -113,10 +113,10 @@ private:
 
 void LoadFonts()
 {
-	if (!Rml::LoadFontFace("fonts/LatoLatin-Regular.ttf") ||
-		!Rml::LoadFontFace("fonts/LatoLatin-Bold.ttf") ||
-		!Rml::LoadFontFace("fonts/Cairo-Regular.ttf") ||
-		!Rml::LoadFontFace("fonts/Poppins-Regular.ttf"))
+	if (!Rml::LoadFontFace("title:fonts/LatoLatin-Regular.ttf") ||
+		!Rml::LoadFontFace("title:fonts/LatoLatin-Bold.ttf") ||
+		!Rml::LoadFontFace("title:fonts/Cairo-Regular.ttf") ||
+		!Rml::LoadFontFace("title:fonts/Poppins-Regular.ttf"))
 		throw std::runtime_error("Could not load Daylight's bundled fonts");
 }
 

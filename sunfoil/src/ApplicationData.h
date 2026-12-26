@@ -3,6 +3,7 @@
 #pragma once
 
 #include "FontEngineInterfaceHarfBuzz.h"
+#include "Resources.h"
 #include "UiResources.h"
 #include "sdl/SdlPlatform.h"
 #include <RmlUi/Accessibility/AccessibilityBridge.h>
@@ -12,7 +13,7 @@
 namespace Sunfoil {
 
 struct Application::Data {
-	explicit Data(const Options& options, std::unique_ptr<ResourceProvider> custom_provider);
+	explicit Data(const Options& options, std::vector<std::unique_ptr<Rml::FileInterface>> providers);
 	~Data();
 
 	// Run after construction so failures here still run ~Data.
@@ -29,7 +30,6 @@ struct Application::Data {
 	};
 
 	SdlSession sdl; // SDL video must outlive the system interface's cursors.
-	std::unique_ptr<ResourceProvider> provider;
 	ResourceFiles files;
 	SystemInterface_SDL system;
 	FontEngineInterfaceHarfBuzz fonts;
