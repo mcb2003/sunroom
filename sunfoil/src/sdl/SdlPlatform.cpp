@@ -104,28 +104,6 @@ void SystemInterface_SDL::GetClipboardText(Rml::String& text)
 	SDL_free(raw_text);
 }
 
-void SystemInterface_SDL::ActivateKeyboard(Rml::Vector2f caret_position, float line_height)
-{
-#if SDL_MAJOR_VERSION >= 3
-	const SDL_Rect rect = {int(caret_position.x), int(caret_position.y), 1, int(line_height)};
-	SDL_SetTextInputArea(window, &rect, 0);
-	SDL_StartTextInput(window);
-#else
-	(void)caret_position;
-	(void)line_height;
-	SDL_StartTextInput();
-#endif
-}
-
-void SystemInterface_SDL::DeactivateKeyboard()
-{
-#if SDL_MAJOR_VERSION >= 3
-	SDL_StopTextInput(window);
-#else
-	SDL_StopTextInput();
-#endif
-}
-
 bool RmlSDL::InputEventHandler(Rml::Context* context, SDL_Window* window, const SDL_Event& ev)
 {
 #if SDL_MAJOR_VERSION >= 3
@@ -514,18 +492,35 @@ int RmlSDL::GetKeyModifierState()
 void TextInputMethodEditor_SDL::OnActivate(Rml::TextInputContext* input_context)
 {
 	context = input_context;
+	start = end = 0;
+	SDL_StartTextInput(window);
+	UpdateArea();
 }
 
 void TextInputMethodEditor_SDL::OnDeactivate(Rml::TextInputContext* input_context)
 {
 	if (context == input_context)
+	{
 		context = nullptr;
+		SDL_StopTextInput(window);
+	}
 }
 
 void TextInputMethodEditor_SDL::OnDestroy(Rml::TextInputContext* input_context)
 {
-	if (context == input_context)
-		context = nullptr;
+	OnDeactivate(input_context);
+}
+
+void TextInputMethodEditor_SDL::UpdateArea()
+{
+	Rml::Rectanglef bounds;
+	if (!context || !context->GetBoundingBox(bounds))
+		return;
+
+	const float density = SDL_GetWindowPixelDensity(window);
+	const SDL_Rect area = {int(bounds.Left() / density), int(bounds.Top() / density),
+		int(bounds.Width() / density), int(bounds.Height() / density)};
+	SDL_SetTextInputArea(window, &area, 0);
 }
 
 bool TextInputMethodEditor_SDL::HandleEdit(const SDL_TextEditingEvent& ev)

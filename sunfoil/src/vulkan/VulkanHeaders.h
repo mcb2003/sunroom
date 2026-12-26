@@ -107,8 +107,7 @@
 	#pragma GCC system_header
 #endif
 
-#include "RmlUi_Vulkan/vulkan.h"
-// Always include "vulkan.h" first, this comment prevents clang-format from reordering the includes.
+#include <vulkan/vulkan.h>
 #include "RmlUi_Vulkan/vk_mem_alloc.h"
 
 #if defined _MSC_VER

@@ -71,7 +71,7 @@ void Application::Data::Initialise()
 	fonts.RegisterLanguage("en", "Latn", TextFlowDirection::LeftToRight);
 	fonts.RegisterLanguage("ar", "Arab", TextFlowDirection::RightToLeft);
 	fonts.RegisterLanguage("hi", "Deva", TextFlowDirection::LeftToRight);
-	bridge.emplace([this](Rml::AccessibilityContext*) { Wake(); });
+	bridge.emplace([this](Rml::AccessibilityContext* target) { Wake(target); });
 	bridge->RegisterStandardElementSemantics();
 	styles.emplace();
 }
@@ -83,10 +83,12 @@ Application::Data::~Data()
 		Rml::Shutdown();
 }
 
-void Application::Data::Wake() const noexcept
+void Application::Data::Wake(Rml::AccessibilityContext* target) const noexcept
 {
 	SDL_Event event{};
 	event.type = wake_event;
+	// The accessibility callback can run off-thread. Carry its context as an opaque token.
+	event.user.data1 = target;
 	SDL_PushEvent(&event);
 }
 
@@ -126,57 +128,79 @@ int Application::Run()
 
 	SDL_Event event{};
 	bool have_event = false;
-	while (!data->quit_requested && data->window)
+	std::vector<SDL_WindowID> window_ids;
+	while (!data->quit_requested && !data->windows.empty())
 	{
 		// Limit the batch so high-rate motion cannot starve ready frames.
-		for (int i = 0; i < 128 && data->window && !data->quit_requested; ++i)
+		for (int i = 0; i < 128 && !data->quit_requested; ++i)
 		{
 			if (!std::exchange(have_event, false) && !SDL_PollEvent(&event))
 				break;
 
-			auto& window = *data->window;
 			if (event.type == data->wake_event)
-				window.data->needs_update = true;
+			{
+				for (auto [id, window] : data->windows)
+				{
+					if (!event.user.data1 || event.user.data1 == window->data->accessibility)
+						window->data->needs_update = true;
+				}
+			}
 			else if (auto* target = SDL_GetWindowFromEvent(&event))
 			{
-				if (target == window.GetNativeWindow())
-					window.DispatchEvent(event);
+				const auto found = data->windows.find(SDL_GetWindowID(target));
+				if (found != data->windows.end() && !found->second->data->close_requested)
+					found->second->DispatchEvent(event);
 			}
 			else
 				OnEvent(event);
 		}
 
-		if (data->quit_requested || !data->window)
-			break;
+		// Callbacks can open windows or request closure during a turn.
+		window_ids.clear();
+		for (auto [id, window] : data->windows)
+			window_ids.push_back(id);
 
-		auto& state = *data->window->data;
-		if (state.needs_update || Clock::now() >= state.update_deadline)
-			state.Update();
-		if (data->quit_requested || !data->window)
-			break;
-
-		const bool drawable = state.CanDraw();
-		if (state.redraw && drawable && Clock::now() >= state.frame_retry_at)
-			state.Render();
-		if (data->quit_requested || !data->window)
-			break;
-
-		// A continuous animation may request another update immediately.
-		// Pace it while presentation is unavailable, but still wake on input.
-		const auto now = Clock::now();
-		if (state.update_deadline <= now)
+		auto deadline = TimePoint::max();
+		for (auto id : window_ids)
 		{
-			if (!drawable)
-				state.update_deadline = now + 33ms;
-			else if (state.frame_retry_at > now)
-				state.update_deadline = state.frame_retry_at;
+			if (data->quit_requested)
+				break;
+			const auto found = data->windows.find(id);
+			if (found == data->windows.end())
+				continue;
+			auto& window = *found->second;
+			auto& state = *window.data;
+			if (!state.close_requested && (state.needs_update || Clock::now() >= state.update_deadline))
+				state.Update();
+			if (state.close_requested)
+			{
+				window.FinishClose();
+				continue;
+			}
+			if (data->quit_requested)
+				break;
+
+			const bool drawable = state.CanDraw();
+			if (state.redraw && drawable && Clock::now() >= state.frame_retry_at)
+				state.Render();
+
+			// Pace immediate animation updates when presentation is unavailable.
+			const auto now = Clock::now();
+			if (state.update_deadline <= now)
+			{
+				if (!drawable)
+					state.update_deadline = now + 33ms;
+				else if (state.frame_retry_at > now)
+					state.update_deadline = state.frame_retry_at;
+			}
+
+			deadline = std::min(deadline, state.update_deadline);
+			if (state.redraw && drawable)
+				deadline = std::min(deadline, state.frame_retry_at);
 		}
 
-		auto deadline = state.update_deadline;
-		if (state.redraw && drawable)
-			deadline = std::min(deadline, state.frame_retry_at);
-
-		have_event = SDL_WaitEventTimeout(&event, WaitMilliseconds(deadline));
+		if (!data->quit_requested && !data->windows.empty())
+			have_event = SDL_WaitEventTimeout(&event, WaitMilliseconds(deadline));
 	}
 	return 0;
 }

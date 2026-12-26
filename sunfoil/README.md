@@ -23,7 +23,7 @@ For a standalone build, you'll need these tools and libraries. The
 - FreeType and HarfBuzz
 - Git
 - Rust and Cargo for AccessKit
-- A Vulkan loader and driver to run applications
+- Vulkan headers and loader, and a Vulkan driver to run applications
 
 Run these commands from the Sunfoil directory.
 

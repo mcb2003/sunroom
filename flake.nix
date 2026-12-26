@@ -79,6 +79,7 @@
             sdl3-image
             freetype
             harfbuzz
+            vulkan-headers
             vulkan-loader
             vulkan-validation-layers
           ];

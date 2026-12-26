@@ -21,7 +21,6 @@ class SystemInterface_SDL final : public Rml::SystemInterface {
 public:
 	SystemInterface_SDL();
 	~SystemInterface_SDL() override;
-	void SetWindow(SDL_Window* value) { window = value; }
 
 	// -- Inherited from Rml::SystemInterface  --
 
@@ -33,12 +32,7 @@ public:
 	void SetClipboardText(const Rml::String& text) override;
 	void GetClipboardText(Rml::String& text) override;
 
-	void ActivateKeyboard(Rml::Vector2f caret_position, float line_height) override;
-	void DeactivateKeyboard() override;
-
 private:
-	SDL_Window* window = nullptr;
-
 	SDL_Cursor* cursor_default = nullptr;
 	SDL_Cursor* cursor_move = nullptr;
 	SDL_Cursor* cursor_pointer = nullptr;
@@ -67,13 +61,16 @@ int GetKeyModifierState();
 
 class TextInputMethodEditor_SDL final : public Rml::TextInputHandler {
 public:
+	explicit TextInputMethodEditor_SDL(SDL_Window* window) : window(window) {}
 	void OnActivate(Rml::TextInputContext* input_context) override;
 	void OnDeactivate(Rml::TextInputContext* input_context) override;
 	void OnDestroy(Rml::TextInputContext* input_context) override;
 
+	void UpdateArea();
 	bool HandleEdit(const SDL_TextEditingEvent& ev);
 
 private:
+	SDL_Window* window;
 	Rml::TextInputContext* context = nullptr;
 	int start = 0, end = 0;
 };

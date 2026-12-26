@@ -24,14 +24,18 @@ public:
 		int height = 720;
 	};
 
-	// The initial runtime supports one window per process.
 	Window(Application& application, const Options& options);
 	virtual ~Window();
 
 	Window(const Window&) = delete;
 	Window& operator=(const Window&) = delete;
 
+	// Close the native window after the current callback returns.
+	void Close();
+
+	// Only available while the window is open.
 	Rml::Context& GetContext() const;
+	// Returns nullptr after the window closes.
 	SDL_Window* GetNativeWindow() const;
 
 protected:
@@ -42,6 +46,7 @@ protected:
 private:
 	friend class Application;
 	void DispatchEvent(const SDL_Event& event);
+	void FinishClose();
 	struct Data;
 	std::unique_ptr<Data> data;
 };

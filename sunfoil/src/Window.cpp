@@ -5,7 +5,6 @@
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Core.h>
 #include <SDL3/SDL_vulkan.h>
-#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -31,14 +30,13 @@ TimePoint UpdateDeadline(double delay)
 
 } // namespace
 
-Window::Data::Data(Application::Data& application, const Options& options) : application(application)
+Window::Data::Data(Application::Data& application, const Options& options) :
+	application(application),
+	native(SDL_CreateWindow(options.title.c_str(), options.width, options.height,
+		SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY), SDL_DestroyWindow),
+	ime(native.get()), id(native ? SDL_GetWindowID(native.get()) : 0)
 {
-	if (application.window)
-		throw std::logic_error("Sunfoil currently supports one window per process");
-
-	native.reset(SDL_CreateWindow(options.title.c_str(), options.width, options.height,
-		SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY));
-	if (!native)
+	if (!id)
 		throw std::runtime_error(SDL_GetError());
 }
 
@@ -55,10 +53,10 @@ void Window::Data::Initialise()
 	if (!renderer_ready)
 		throw std::runtime_error("Could not initialise Vulkan for the Sunfoil window");
 
-	application.system.SetWindow(native.get());
 	int width = 0, height = 0;
-	SDL_GetWindowSizeInPixels(native.get(), &width, &height);
-	context = Rml::CreateContext("Sunfoil", {std::max(width, 1), std::max(height, 1)}, &renderer, &ime);
+	if (!SDL_GetWindowSizeInPixels(native.get(), &width, &height))
+		throw std::runtime_error(SDL_GetError());
+	context = Rml::CreateContext("sunfoil-" + std::to_string(id), {width, height}, &renderer, &ime);
 	if (!context)
 		throw std::runtime_error("Could not create the Sunfoil RmlUi context");
 
@@ -73,14 +71,12 @@ Window::Data::~Data()
 {
 	if (context)
 	{
-		Rml::RemoveContext("Sunfoil");
+		const auto name = context->GetName();
+		Rml::RemoveContext(name);
 		Rml::ReleaseRenderManagers();
 	}
 	if (renderer_ready)
-	{
-		application.system.SetWindow(nullptr);
 		renderer.Shutdown();
-	}
 }
 
 void Window::Data::Resize()
@@ -101,6 +97,7 @@ void Window::Data::Update()
 	context->Update();
 	if (accessibility->ProcessPendingActions())
 		context->Update();
+	ime.UpdateArea();
 	accessibility->Update();
 	update_deadline = UpdateDeadline(context->GetNextUpdateDelay());
 	redraw = true;
@@ -135,12 +132,31 @@ bool Window::Data::CanDraw() const
 Window::Window(Application& application, const Options& options) : data(std::make_unique<Data>(*application.data, options))
 {
 	data->Initialise();
-	application.data->window = this;
+	application.data->windows.emplace(data->id, this);
+	application.Wake();
 }
 
 Window::~Window()
 {
-	data->application.window = nullptr;
+	FinishClose();
+}
+
+void Window::Close()
+{
+	if (data && !data->close_requested)
+	{
+		data->close_requested = true;
+		data->application.Wake();
+	}
+}
+
+void Window::FinishClose()
+{
+	if (data)
+	{
+		data->application.windows.erase(data->id);
+		data.reset();
+	}
 }
 
 void Window::DispatchEvent(const SDL_Event& event)
@@ -180,7 +196,7 @@ bool Window::OnEvent(const SDL_Event& event)
 	switch (event.type)
 	{
 	case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-		data->application.quit_requested = true;
+		Close();
 		return true;
 	case SDL_EVENT_TEXT_EDITING:
 		data->needs_update = true;
@@ -209,7 +225,7 @@ Rml::Context& Window::GetContext() const
 
 SDL_Window* Window::GetNativeWindow() const
 {
-	return data->native.get();
+	return data ? data->native.get() : nullptr;
 }
 
 } // namespace Sunfoil

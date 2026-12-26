@@ -9,6 +9,7 @@
 #include <RmlUi/Accessibility/AccessibilityBridge.h>
 #include <Sunfoil/Application.h>
 #include <optional>
+#include <unordered_map>
 
 namespace Sunfoil {
 
@@ -18,7 +19,7 @@ struct Application::Data {
 
 	// Run after construction so failures here still run ~Data.
 	void Initialise();
-	void Wake() const noexcept;
+	void Wake(Rml::AccessibilityContext* target = nullptr) const noexcept;
 
 	class SdlSession {
 	public:
@@ -35,7 +36,7 @@ struct Application::Data {
 	FontEngineInterfaceHarfBuzz fonts;
 	std::optional<Rml::AccessibilityBridge> bridge;
 	std::optional<DefaultStyles> styles;
-	Window* window = nullptr;
+	std::unordered_map<SDL_WindowID, Window*> windows;
 	Uint32 wake_event = 0;
 	bool rml_initialised = false;
 	bool quit_requested = false;

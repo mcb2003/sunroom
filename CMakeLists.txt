@@ -40,3 +40,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND TARGET sunward AND TARGET dayl
     )
     set_tests_properties(sunward.daylight PROPERTIES TIMEOUT 20)
 endif()
+
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND TARGET sunward AND TARGET sunfoil-windows-test)
+    foreach(window IN ITEMS first second)
+        add_test(NAME sunfoil.windows.close-${window}
+            COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/sunward/tests/headless.sh" "$<TARGET_FILE:sunward>"
+                sh "${CMAKE_CURRENT_SOURCE_DIR}/sunfoil/tests/wayland.sh" "$<TARGET_FILE:sunfoil-windows-test>" ${window}
+        )
+        set_tests_properties(sunfoil.windows.close-${window} PROPERTIES TIMEOUT 20)
+    endforeach()
+endif()

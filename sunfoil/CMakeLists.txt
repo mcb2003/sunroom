@@ -19,6 +19,7 @@ find_package(SDL3 3.4 CONFIG REQUIRED)
 find_package(SDL3_image 3.4 CONFIG REQUIRED)
 find_package(Freetype REQUIRED)
 find_package(harfbuzz CONFIG REQUIRED)
+find_package(Vulkan REQUIRED)
 
 # Build the plugin and its pinned RmlUi together. Use the HarfBuzz sample
 # sources from that same revision.
@@ -58,7 +59,7 @@ target_include_directories(sunfoil
 target_compile_definitions(sunfoil PRIVATE RMLUI_SDL_VERSION_MAJOR=3)
 target_link_libraries(sunfoil
     PUBLIC RmlUi::RmlUi
-    PRIVATE SDL3::SDL3 SDL3_image::SDL3_image RmlUi::Accessibility ${CMAKE_DL_LIBS}
+    PRIVATE SDL3::SDL3 SDL3_image::SDL3_image RmlUi::Accessibility Vulkan::Vulkan
 )
 set_property(TARGET sunfoil PROPERTY SPDX_LICENSE "${PROJECT_SPDX_LICENSE}")
 

@@ -21,10 +21,7 @@
 #include <stdexcept>
 #include <string.h>
 
-// Include the implementation of the bundled glad Vulkan loader and VulkanMemoryAllocator in this translation unit. The
-// first include pulled in the declarations; these re-includes expand only the implementation blocks (they live outside
-// the include guards of vulkan.h/vk_mem_alloc.h).
-#define GLAD_VULKAN_IMPLEMENTATION
+// Instantiate VulkanMemoryAllocator in this translation unit.
 #define VMA_IMPLEMENTATION
 #include "VulkanHeaders.h"
 
@@ -433,24 +430,15 @@ bool VulkanRenderer::Initialize(Rml::Vector<const char*> required_extensions, Cr
 {
 	RMLUI_ZoneScopedN("Vulkan - Initialize");
 
-	int glad_result = 0;
-	glad_result = gladLoaderLoadVulkan(VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE);
-	if (!glad_result)
-		return false;
-
 	Initialize_Instance(std::move(required_extensions));
 	if (!m_p_instance)
-	{
-		gladLoaderUnloadVulkan();
 		return false;
-	}
 
 	auto fail = [this] {
 		if (m_p_surface)
 			Destroy_Surface();
 		Destroy_ReportDebugCallback();
 		Destroy_Instance();
-		gladLoaderUnloadVulkan();
 		return false;
 	};
 
@@ -459,8 +447,7 @@ bool VulkanRenderer::Initialize(Rml::Vector<const char*> required_extensions, Cr
 	if (!m_p_physical_device)
 		return fail();
 
-	glad_result = gladLoaderLoadVulkan(m_p_instance, m_p_physical_device, VK_NULL_HANDLE);
-	if (!glad_result || !Initialize_Surface(create_surface_callback))
+	if (!Initialize_Surface(create_surface_callback))
 		return fail();
 	Initialize_QueueIndecies();
 	if (m_queue_index_graphics == uint32_t(-1) || m_queue_index_present == uint32_t(-1) || m_queue_index_compute == uint32_t(-1))
@@ -468,9 +455,6 @@ bool VulkanRenderer::Initialize(Rml::Vector<const char*> required_extensions, Cr
 	Initialize_Device();
 	if (!m_p_device)
 		return fail();
-
-	glad_result = gladLoaderLoadVulkan(m_p_instance, m_p_physical_device, m_p_device);
-	RMLUI_VK_ASSERTMSG(glad_result != 0, "Vulkan loader failed - Device functions");
 
 	Initialize_Queues();
 	Initialize_SyncPrimitives();
@@ -505,8 +489,6 @@ void VulkanRenderer::Shutdown()
 	Destroy_Device();
 	Destroy_ReportDebugCallback();
 	Destroy_Instance();
-
-	gladLoaderUnloadVulkan();
 }
 
 void VulkanRenderer::Initialize_Instance(Rml::Vector<const char*> required_extensions) noexcept
