@@ -120,87 +120,120 @@ bool Application::OnEvent(const SDL_Event& event)
 	return true;
 }
 
+void Application::RunTurn()
+{
+	SDL_Event event{};
+	// Dispatch pending input and wake events before updating the UI. Limit the
+	// batch so a steady stream of input can't starve ready frames.
+	for (int i = 0; i < 128 && !data->quit_requested && SDL_PollEvent(&event); ++i)
+	{
+		if (event.type == data->wake_event)
+		{
+			for (auto [id, window] : data->windows)
+			{
+				if (!event.user.data1 || event.user.data1 == window->data->accessibility)
+					window->data->needs_update = true;
+			}
+		}
+		else if (auto* target = SDL_GetWindowFromEvent(&event))
+		{
+			const auto found = data->windows.find(SDL_GetWindowID(target));
+			if (found != data->windows.end() && !found->second->data->close_requested)
+				found->second->DispatchEvent(event);
+		}
+		else
+			OnEvent(event);
+	}
+
+	// Snapshot the IDs before running window callbacks. Opening or closing
+	// windows can invalidate iterators into the registry.
+	std::vector<SDL_WindowID> window_ids;
+	window_ids.reserve(data->windows.size());
+	for (auto [id, window] : data->windows)
+		window_ids.push_back(id);
+
+	// Update windows with new work or a due UI timer, then present any ready
+	// redraws. Finish deferred closes after update callbacks have returned.
+	for (auto id : window_ids)
+	{
+		if (data->quit_requested)
+			break;
+		const auto found = data->windows.find(id);
+		if (found == data->windows.end())
+			continue;
+		auto& window = *found->second;
+		auto& state = *window.data;
+		if (!state.close_requested && (state.needs_update || Clock::now() >= state.update_deadline))
+			state.Update();
+		if (state.close_requested)
+		{
+			window.FinishClose();
+			continue;
+		}
+		if (data->quit_requested)
+			break;
+
+		const bool drawable = state.CanDraw();
+		if (state.redraw && drawable && Clock::now() >= state.frame_retry_at)
+			state.Render();
+
+		// Pace immediate animation updates when presentation is unavailable.
+		const auto now = Clock::now();
+		if (state.update_deadline <= now)
+		{
+			if (!drawable)
+				state.update_deadline = now + 33ms;
+			else if (state.frame_retry_at > now)
+				state.update_deadline = state.frame_retry_at;
+		}
+	}
+}
+
+int Application::WaitTimeout() const
+{
+	if (data->quit_requested)
+		return 0;
+
+	// The earliest UI update or frame retry bounds how long the event loop
+	// can wait. A pending update or close is ready immediately.
+	auto deadline = TimePoint::max();
+	for (auto [id, window] : data->windows)
+	{
+		const auto& state = *window->data;
+		if (state.needs_update || state.close_requested)
+			return 0;
+		deadline = std::min(deadline, state.update_deadline);
+		if (state.redraw && state.CanDraw())
+			deadline = std::min(deadline, state.frame_retry_at);
+	}
+	return WaitMilliseconds(deadline);
+}
+
+bool Application::HasWindows() const
+{
+	return !data->windows.empty();
+}
+
+bool Application::QuitRequested() const
+{
+	return data->quit_requested;
+}
+
 int Application::Run()
 {
 	if (std::exchange(data->started, true))
 		throw std::logic_error("Sunfoil's application loop can only run once");
 	OnStart();
 
-	SDL_Event event{};
-	bool have_event = false;
-	std::vector<SDL_WindowID> window_ids;
-	while (!data->quit_requested && !data->windows.empty())
+	// Standalone mode waits in SDL between turns. An external event loop
+	// can drive the same nonblocking turn and handle waiting itself.
+	while (!QuitRequested() && HasWindows())
 	{
-		// Limit the batch so high-rate motion cannot starve ready frames.
-		for (int i = 0; i < 128 && !data->quit_requested; ++i)
-		{
-			if (!std::exchange(have_event, false) && !SDL_PollEvent(&event))
-				break;
+		RunTurn();
 
-			if (event.type == data->wake_event)
-			{
-				for (auto [id, window] : data->windows)
-				{
-					if (!event.user.data1 || event.user.data1 == window->data->accessibility)
-						window->data->needs_update = true;
-				}
-			}
-			else if (auto* target = SDL_GetWindowFromEvent(&event))
-			{
-				const auto found = data->windows.find(SDL_GetWindowID(target));
-				if (found != data->windows.end() && !found->second->data->close_requested)
-					found->second->DispatchEvent(event);
-			}
-			else
-				OnEvent(event);
-		}
-
-		// Callbacks can open windows or request closure during a turn.
-		window_ids.clear();
-		for (auto [id, window] : data->windows)
-			window_ids.push_back(id);
-
-		auto deadline = TimePoint::max();
-		for (auto id : window_ids)
-		{
-			if (data->quit_requested)
-				break;
-			const auto found = data->windows.find(id);
-			if (found == data->windows.end())
-				continue;
-			auto& window = *found->second;
-			auto& state = *window.data;
-			if (!state.close_requested && (state.needs_update || Clock::now() >= state.update_deadline))
-				state.Update();
-			if (state.close_requested)
-			{
-				window.FinishClose();
-				continue;
-			}
-			if (data->quit_requested)
-				break;
-
-			const bool drawable = state.CanDraw();
-			if (state.redraw && drawable && Clock::now() >= state.frame_retry_at)
-				state.Render();
-
-			// Pace immediate animation updates when presentation is unavailable.
-			const auto now = Clock::now();
-			if (state.update_deadline <= now)
-			{
-				if (!drawable)
-					state.update_deadline = now + 33ms;
-				else if (state.frame_retry_at > now)
-					state.update_deadline = state.frame_retry_at;
-			}
-
-			deadline = std::min(deadline, state.update_deadline);
-			if (state.redraw && drawable)
-				deadline = std::min(deadline, state.frame_retry_at);
-		}
-
-		if (!data->quit_requested && !data->windows.empty())
-			have_event = SDL_WaitEventTimeout(&event, WaitMilliseconds(deadline));
+		// A callback may have quit or closed the last window during this turn.
+		if (!QuitRequested() && HasWindows())
+			SDL_WaitEventTimeout(nullptr, WaitTimeout());
 	}
 	return 0;
 }

@@ -30,7 +30,7 @@ TimePoint UpdateDeadline(double delay)
 
 } // namespace
 
-Window::Data::Data(Application::Data& application, const Options& options) :
+Window::Data::Data(Application& application, const Options& options) :
 	application(application),
 	native(SDL_CreateWindow(options.title.c_str(), options.width, options.height,
 		SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY), SDL_DestroyWindow),
@@ -60,7 +60,7 @@ void Window::Data::Initialise()
 	if (!context)
 		throw std::runtime_error("Could not create the Sunfoil RmlUi context");
 
-	accessibility = application.bridge->GetAccessibilityContext(*context);
+	accessibility = application.data->bridge->GetAccessibilityContext(*context);
 	if (!accessibility)
 		throw std::runtime_error("Could not create the Sunfoil accessibility context");
 	accessibility->SetWindowFocus((SDL_GetWindowFlags(native.get()) & SDL_WINDOW_INPUT_FOCUS) != 0);
@@ -129,10 +129,11 @@ bool Window::Data::CanDraw() const
 	return pixels.x > 0 && pixels.y > 0 && !(flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED));
 }
 
-Window::Window(Application& application, const Options& options) : data(std::make_unique<Data>(*application.data, options))
+Window::Window(Application& application, const Options& options) : data(std::make_unique<Data>(application, options))
 {
 	data->Initialise();
 	application.data->windows.emplace(data->id, this);
+	application.OnWindowChanged(true);
 	application.Wake();
 }
 
@@ -154,8 +155,10 @@ void Window::FinishClose()
 {
 	if (data)
 	{
-		data->application.windows.erase(data->id);
+		auto& application = data->application;
+		application.data->windows.erase(data->id);
 		data.reset();
+		application.OnWindowChanged(false);
 	}
 }
 

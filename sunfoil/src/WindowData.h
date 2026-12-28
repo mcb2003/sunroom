@@ -18,7 +18,7 @@ using Clock = std::chrono::steady_clock;
 using TimePoint = Clock::time_point;
 
 struct Window::Data {
-	Data(Application::Data& application, const Options& options);
+	Data(Application& application, const Options& options);
 	~Data();
 
 	// Run after construction so an error unwinds the native and render resources.
@@ -28,7 +28,7 @@ struct Window::Data {
 	void Render();
 	bool CanDraw() const;
 
-	Application::Data& application;
+	Application& application;
 	std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> native{nullptr, SDL_DestroyWindow};
 	VulkanRenderer renderer;
 	TextInputMethodEditor_SDL ime;

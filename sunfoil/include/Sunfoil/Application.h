@@ -12,6 +12,9 @@ union SDL_Event;
 namespace Sunfoil {
 
 class Window;
+namespace GLib {
+class Application;
+}
 
 // Create and drive one Application on the main thread. The runtime owns
 // RmlUi and SDL video and must outlive its windows.
@@ -46,6 +49,13 @@ protected:
 
 private:
 	friend class Window;
+	friend class GLib::Application;
+
+	void RunTurn();
+	int WaitTimeout() const;
+	bool HasWindows() const;
+	bool QuitRequested() const;
+	virtual void OnWindowChanged(bool /*opened*/) {}
 	struct Data;
 	std::unique_ptr<Data> data;
 };

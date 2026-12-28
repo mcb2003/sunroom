@@ -33,6 +33,14 @@ if(SUNROOM_BUILD_SUNFOIL)
     add_subdirectory(sunfoil)
 endif()
 
+option(SUNROOM_BUILD_SUNFOIL_GLIB "Build the Sunfoil GIO integration")
+if(SUNROOM_BUILD_SUNFOIL_GLIB)
+    if(NOT TARGET sunfoil)
+        message(FATAL_ERROR "SUNROOM_BUILD_SUNFOIL_GLIB requires SUNROOM_BUILD_SUNFOIL")
+    endif()
+    add_subdirectory(sunfoil-glib)
+endif()
+
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND TARGET sunward AND TARGET daylight)
     add_test(NAME sunward.daylight
         COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/sunward/tests/headless.sh" "$<TARGET_FILE:sunward>"
@@ -49,4 +57,16 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND TARGET sunward AND TARGET sunf
         )
         set_tests_properties(sunfoil.windows.close-${window} PROPERTIES TIMEOUT 20)
     endforeach()
+endif()
+
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND TARGET sunfoil-glib-app-test)
+    find_program(DBUS_RUN_SESSION dbus-run-session REQUIRED)
+    find_program(GDBUS gdbus REQUIRED)
+    add_test(NAME sunfoil-glib.application
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/sunward/tests/headless.sh" "$<TARGET_FILE:sunward>"
+            sh "${CMAKE_CURRENT_SOURCE_DIR}/sunfoil/tests/wayland.sh" "${DBUS_RUN_SESSION}"
+            "--config-file=${CMAKE_CURRENT_SOURCE_DIR}/sunfoil-glib/tests/session.conf" --
+            sh "${CMAKE_CURRENT_SOURCE_DIR}/sunfoil-glib/tests/application.sh" "$<TARGET_FILE:sunfoil-glib-app-test>" "${GDBUS}"
+    )
+    set_tests_properties(sunfoil-glib.application PROPERTIES TIMEOUT 20)
 endif()

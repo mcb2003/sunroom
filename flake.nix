@@ -79,6 +79,9 @@
             sdl3-image
             freetype
             harfbuzz
+            glibmm_2_68
+            libsysprof-capture
+            dbus
             vulkan-headers
             vulkan-loader
             vulkan-validation-layers
