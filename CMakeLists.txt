@@ -41,6 +41,14 @@ if(SUNROOM_BUILD_SUNFOIL_GLIB)
     add_subdirectory(sunfoil-glib)
 endif()
 
+option(SUNROOM_BUILD_SUNPANE "Build the Sunpane application launcher")
+if(SUNROOM_BUILD_SUNPANE)
+    if(NOT TARGET sunfoil-glib)
+        message(FATAL_ERROR "SUNROOM_BUILD_SUNPANE requires SUNROOM_BUILD_SUNFOIL_GLIB")
+    endif()
+    add_subdirectory(sunpane)
+endif()
+
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND TARGET sunward AND TARGET daylight)
     add_test(NAME sunward.daylight
         COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/sunward/tests/headless.sh" "$<TARGET_FILE:sunward>"

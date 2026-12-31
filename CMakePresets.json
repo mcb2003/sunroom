@@ -18,7 +18,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "SUNROOM_BUILD_SUNFOIL": true,
-        "SUNROOM_BUILD_SUNFOIL_GLIB": true
+        "SUNROOM_BUILD_SUNFOIL_GLIB": true,
+        "SUNROOM_BUILD_SUNPANE": true
       }
     },
     {

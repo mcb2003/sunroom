@@ -1,0 +1,65 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+body {
+	width: 100%;
+	height: 100%;
+	box-sizing: border-box;
+	margin: 0;
+	padding: 24dp;
+	overflow-y: auto;
+	background-color: #101c30;
+	color: #edf4ff;
+	font-family: LatoLatin;
+	font-size: 18dp;
+	nav: auto;
+}
+
+h1 {
+	margin: 0;
+	font-size: 32dp;
+}
+
+p {
+	margin: 0 0 16dp;
+}
+
+#apps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12dp;
+}
+
+scrollbarvertical {
+	width: 8dp;
+}
+
+scrollbarvertical sliderbar {
+	min-height: 24dp;
+	background-color: #506682;
+	border-radius: 4dp;
+}
+
+button {
+	width: 172dp;
+	max-width: 100%;
+	height: 96dp;
+	box-sizing: border-box;
+	padding: 8dp;
+	border: 2dp #506682;
+	border-radius: 8dp;
+	background-color: #1d304b;
+	color: #edf4ff;
+	text-align: center;
+	font-size: 18dp;
+	tab-index: auto;
+	nav: auto;
+}
+
+button:hover {
+	background-color: #2b4566;
+}
+
+button:focus {
+	border-color: #fbd38d;
+	background-color: #334e71;
+}
