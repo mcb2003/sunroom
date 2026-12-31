@@ -4,17 +4,21 @@
 #include <RmlUi/Core/Core.h>
 #include <RmlUi/Core/DataModelHandle.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/ScrollTypes.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_video.h>
 #include <Sunfoil/GLib/Application.h>
 #include <Sunfoil/Resources.h>
 #include <Sunfoil/Window.h>
 #include <giomm/appinfo.h>
+#include <giomm/appinfomonitor.h>
 #include <giomm/fileicon.h>
 #include <giomm/init.h>
 #include <giomm/themedicon.h>
+#include <sigc++/connection.h>
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <filesystem>
 #include <memory>
@@ -73,49 +77,91 @@ std::vector<std::unique_ptr<Rml::FileInterface>> IconResources()
 	return providers;
 }
 
+std::vector<App> ReadApps(int scale)
+{
+	const std::unique_ptr<NkXdgThemeContext, decltype(&nk_xdg_theme_context_free)> theme(
+		nk_xdg_theme_context_new(nullptr, nullptr), nk_xdg_theme_context_free);
+	std::vector<App> apps;
+	for (const auto& info : Gio::AppInfo::get_all())
+	{
+		if (info->should_show())
+			apps.push_back({info->get_id(), info->get_display_name(), AppIcon(*info, theme.get(), scale), info});
+	}
+
+	std::ranges::sort(apps, [](const App& a, const App& b) {
+		const int order = g_utf8_collate(a.name.c_str(), b.name.c_str());
+		return order == 0 ? a.id < b.id : order < 0;
+	});
+	return apps;
+}
+
 class LauncherWindow final : public Sunfoil::Window {
 public:
-	explicit LauncherWindow(Sunfoil::Application& application) : Window(application, {.title = "Sunpane"})
+	explicit LauncherWindow(Sunfoil::Application& application) :
+		Window(application, {.title = "Sunpane"}), application(application)
 	{
 		auto& context = GetContext();
-		const int scale = static_cast<int>(std::ceil(context.GetDensityIndependentPixelRatio()));
-		const std::unique_ptr<NkXdgThemeContext, decltype(&nk_xdg_theme_context_free)> theme(
-			nk_xdg_theme_context_new(nullptr, nullptr), nk_xdg_theme_context_free);
-		for (const auto& info : Gio::AppInfo::get_all())
-		{
-			if (info->should_show())
-				apps.push_back({info->get_id(), info->get_display_name(), AppIcon(*info, theme.get(), scale), info});
-		}
-
-		std::ranges::sort(apps, [](const App& a, const App& b) {
-			const int order = g_utf8_collate(a.name.c_str(), b.name.c_str());
-			return order == 0 ? a.id < b.id : order < 0;
-		});
-		if (apps.empty())
-			status = "No applications found.";
-
-		auto model = context.CreateDataModel("launcher");
-		auto app = model.RegisterStruct<App>();
+		auto binding = context.CreateDataModel("launcher");
+		auto app = binding.RegisterStruct<App>();
 		app.RegisterMember("id", &App::id);
 		app.RegisterMember("name", &App::name);
 		app.RegisterMember("icon", &App::icon);
-		model.RegisterArray<std::vector<App>>();
-		model.Bind("apps", &apps);
-		model.Bind("status", &status);
-		model.BindEventCallback("launch", &LauncherWindow::Launch, this);
+		binding.RegisterArray<std::vector<App>>();
+		binding.Bind("apps", &apps);
+		binding.Bind("status", &status);
+		binding.BindEventCallback("launch", &LauncherWindow::Launch, this);
+		model = binding.GetModelHandle();
 
-		auto* document = context.LoadDocument("title:sunpane.rml");
+		document = context.LoadDocument("title:sunpane.rml");
 		if (!document)
 			throw std::runtime_error("Could not load sunpane.rml");
 
 		document->Show();
-		context.Update();
-		if (!apps.empty())
-			document->GetElementById(apps.front().id)->Focus(true);
+		monitor = Gio::AppInfoMonitor::get();
+		app_changes = monitor->signal_changed().connect([this] { Refresh(); });
+		Refresh();
+	}
+
+	~LauncherWindow() override
+	{
+		app_changes.disconnect();
 	}
 
 private:
-	void Launch(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList& arguments)
+	void Refresh()
+	{
+		if (!GetNativeWindow())
+			return;
+
+		auto& context = GetContext();
+		const auto& focused_id = context.GetFocusElement()->GetId();
+		const auto focused = std::ranges::find(apps, focused_id, &App::id);
+		const auto index = focused == apps.end() ? 0 : static_cast<std::size_t>(focused - apps.begin());
+		auto updated = ReadApps(static_cast<int>(std::ceil(context.GetDensityIndependentPixelRatio())));
+		auto next = std::ranges::find(updated, focused_id, &App::id);
+		if (next == updated.end() && !updated.empty())
+			next = updated.begin() + std::min(index, updated.size() - 1);
+
+		// RmlUi's data-for reuses buttons by row index. Clear focus before a
+		// focused button is reused for another app, then focus by desktop ID.
+		if (focused != apps.end() && (index >= updated.size() || updated[index].id != focused_id))
+			document->Focus();
+
+		const std::string next_id = next == updated.end() ? std::string() : next->id;
+		apps = std::move(updated);
+		model.DirtyVariable("apps");
+		context.Update();
+
+		if (!next_id.empty())
+		{
+			auto* tile = document->GetElementById(next_id);
+			if (tile && tile != context.GetFocusElement() && tile->Focus(true))
+				tile->ScrollIntoView({Rml::ScrollAlignment::Nearest});
+		}
+		application.Wake();
+	}
+
+	void Launch(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
 	{
 		const auto app = std::ranges::find(apps, arguments.front().Get<Rml::String>(), &App::id);
 		if (app == apps.end())
@@ -135,8 +181,13 @@ private:
 		model.DirtyVariable("status");
 	}
 
+	Sunfoil::Application& application;
+	Rml::ElementDocument* document = nullptr;
+	Rml::DataModelHandle model;
 	std::vector<App> apps;
 	std::string status;
+	Glib::RefPtr<Gio::AppInfoMonitor> monitor;
+	sigc::connection app_changes;
 };
 
 class Launcher final : public Sunfoil::GLib::Application {
