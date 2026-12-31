@@ -12,8 +12,8 @@ namespace Sunfoil::GLib {
 
 struct Application::Data {
 	struct Runtime final : Sunfoil::Application {
-		Runtime(GLib::Application& owner, Options options) :
-			Sunfoil::Application(std::move(options)), owner(owner) {}
+		Runtime(GLib::Application& owner, Options options, std::vector<std::unique_ptr<Rml::FileInterface>> providers) :
+			Sunfoil::Application(std::move(options), std::move(providers)), owner(owner) {}
 
 		bool OnEvent(const SDL_Event& event) override { return owner.OnEvent(event); }
 		void OnWindowChanged(bool opened) override
@@ -106,15 +106,18 @@ struct Application::Data {
 	~Data() { Detach(); }
 
 	std::string resource_root;
+	std::vector<std::unique_ptr<Rml::FileInterface>> providers;
 	std::unique_ptr<Runtime> runtime;
 	std::optional<PollBridge> poll;
 	GSource* source = nullptr;
 };
 
-Application::Application(const Glib::ustring& app_id, Flags flags, std::string resource_root) :
+Application::Application(const Glib::ustring& app_id, Flags flags, std::string resource_root,
+	std::vector<std::unique_ptr<Rml::FileInterface>> providers) :
 	Glib::ObjectBase(typeid(Application)), Gio::Application(app_id, flags), data(std::make_unique<Data>())
 {
 	data->resource_root = std::move(resource_root);
+	data->providers = std::move(providers);
 	signal_shutdown().connect([this] { data->Detach(); }, true);
 }
 
@@ -132,7 +135,8 @@ Sunfoil::Application& Application::GetSunfoil()
 		// array to the waiter. Let SDL select a non-GTK libdecor plugin.
 		if (!SDL_SetHintWithPriority("SDL_ENABLE_GTK", "0", SDL_HINT_OVERRIDE))
 			throw std::runtime_error("Could not disable SDL's GTK integration");
-		data->runtime = std::make_unique<Data::Runtime>(*this, Sunfoil::Application::Options{get_id(), data->resource_root});
+		data->runtime = std::make_unique<Data::Runtime>(*this, Sunfoil::Application::Options{get_id(), data->resource_root},
+			std::move(data->providers));
 		try
 		{
 			data->Attach();

@@ -10,7 +10,8 @@ namespace Sunfoil::GLib {
 class Application : public Gio::Application {
 public:
 	// Call Gio::init() before constructing the application.
-	explicit Application(const Glib::ustring& app_id, Flags flags = Flags::NONE, std::string resource_root = {});
+	explicit Application(const Glib::ustring& app_id, Flags flags = Flags::NONE, std::string resource_root = {},
+		std::vector<std::unique_ptr<Rml::FileInterface>> providers = {});
 	~Application() override;
 
 protected:
