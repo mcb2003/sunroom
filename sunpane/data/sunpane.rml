@@ -8,7 +8,12 @@
 	<h1>Applications</h1>
 	<p role="status" aria-live="polite">{{status}}</p>
 	<div id="apps">
-		<button data-for="app : apps" data-attr-id="app.id" data-event-click="launch(app.id)">{{app.name}}</button>
+		<button data-for="app : apps" data-attr-id="app.id" data-event-click="launch(app.id)">
+			<div class="icon-slot" aria-hidden="true">
+				<img data-if="app.icon != ''" data-attr-src="app.icon" />
+			</div>
+			<span>{{app.name}}</span>
+		</button>
 	</div>
 </body>
 </rml>
